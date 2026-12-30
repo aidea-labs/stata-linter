@@ -1,0 +1,130 @@
+use std::collections::HashSet;
+
+use stata_syntax::{Command, Delimiter, ProgramBlocks, Token, TokenKind::*};
+
+use crate::{Finding, inline_spacing};
+
+// Classify once per logical command so both advice and edits respect raw
+// arguments. A locally defined program can shadow a standard abbreviation.
+pub(super) fn raw_arguments(
+    source: &str,
+    tokens: &[Token],
+    commands: &[Command],
+    programs: &ProgramBlocks,
+) -> Vec<bool> {
+    let defined: HashSet<_> = programs
+        .blocks
+        .iter()
+        .map(|block| &source[block.name.start..block.name.end])
+        .collect();
+    commands
+        .iter()
+        .map(|command| {
+            command.head(source, tokens).is_some_and(|head| {
+                defined.contains(&source[head.name.start..head.name.end])
+                    || inline_spacing::has_free_text(
+                        source,
+                        head.name,
+                        &tokens[command.token_range.clone()],
+                    )
+            })
+        })
+        .collect()
+}
+
+// Whitespace in unquoted text can be data, even across lines. Share the same
+// exclusions across indentation, comma, operator and whitespace rules.
+pub(super) fn retain_safe_edits(
+    source: &str,
+    tokens: &[Token],
+    commands: &[Command],
+    raw_arguments: &[bool],
+    findings: &mut Vec<Finding>,
+) {
+    if findings.is_empty() {
+        return;
+    }
+    let mut ranges = Vec::new();
+    let mut mode = Delimiter::Newline;
+    for (command, &raw) in commands.iter().zip(raw_arguments) {
+        let code = &tokens[command.token_range.clone()];
+        if let Delimit(delimiter) = code[0].kind {
+            mode = delimiter;
+            continue;
+        }
+        // Trailing blanks may start after a non-ASCII space or block comment.
+        // Stop before the newline or semicolon that terminates the command.
+        let last = code.last().unwrap();
+        let end = if mode == Delimiter::Semicolon && last.kind == Semicolon {
+            last.span.start
+        } else {
+            tokens[command.token_range.end..]
+                .iter()
+                .take_while(|t| matches!(t.kind, Whitespace | BlockComment))
+                .last()
+                .map_or(last.span.end, |t| t.span.end)
+        };
+        let Some(head) = command.head(source, tokens) else {
+            // A computed command name can introduce a macro definition.
+            if code
+                .iter()
+                .any(|t| matches!(t.kind, LocalMacro | GlobalMacro | Other))
+            {
+                ranges.push(command.span.start..=end);
+            }
+            continue;
+        };
+        if raw {
+            ranges.push(head.name.end..=end);
+            continue;
+        }
+        let literal = command.macro_text(source, tokens);
+        let mut text_option = false;
+        let mut depth = 0usize;
+        let mut start = None;
+        for token in code {
+            // A colon outside a parsed prefix can introduce another command,
+            // as in "version 18: local msg a,b".
+            if literal.is_some_and(|span| token.span.start >= span.start)
+                || (token.kind == Colon && token.span.start >= head.name.end)
+                || matches!(token.kind, UnterminatedLocalMacro | UnterminatedGlobalMacro)
+                || (token.kind == Other && source[token.span.start..].starts_with('`'))
+                || (token.kind == Operator && source[token.span.start..].starts_with("//"))
+            {
+                start.get_or_insert(token.span.start);
+                break;
+            }
+            // Graph titles and annotations can contain unquoted text.
+            // Resume formatting only after the matching closing parenthesis.
+            match token.kind {
+                Word => {
+                    let word = &source[token.span.start..token.span.end];
+                    text_option =
+                        word.ends_with("title") || matches!(word, "note" | "caption" | "text");
+                }
+                LeftParen if text_option || depth > 0 => {
+                    start.get_or_insert(token.span.end);
+                    depth += 1;
+                    text_option = false;
+                }
+                RightParen if depth > 0 => {
+                    depth -= 1;
+                    if depth == 0 {
+                        ranges.push(start.take().unwrap()..=token.span.start);
+                    }
+                    text_option = false;
+                }
+                Whitespace | BlockComment | Newline | ContinuationComment => {}
+                _ => text_option = false,
+            }
+        }
+        if let Some(start) = start {
+            ranges.push(start..=end);
+        }
+    }
+    findings.retain(|f| {
+        let offset = f.diagnostic.offset;
+        let index = ranges.partition_point(|r| *r.end() < offset);
+        !ranges.get(index).is_some_and(|r| r.contains(&offset))
+    });
+}
