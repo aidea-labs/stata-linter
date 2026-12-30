@@ -25,6 +25,8 @@ fn help_documents_an_optional_file_or_directory() {
     assert!(help.contains("Format Stata files in place"));
     assert!(help.contains("--dry-run"));
     assert!(help.contains("File or directory to format"));
+    assert!(help.contains("case-insensitive"));
+    assert!(help.contains("names starting with a dot"));
     assert!(help.contains("[default: .]"));
     assert!(
         help.lines()
@@ -249,23 +251,33 @@ fn formats_the_current_directory_by_default() {
 }
 
 #[test]
-fn limits_an_explicit_directory_to_lowercase_do_files_and_skips_git_metadata() {
+fn discovers_only_visible_do_files_in_write_and_preview_modes() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let scope = Path::new("project dir");
     let nested = scope.join("nested.do");
+    let hidden_scope = scope.join(".sss");
     fs::create_dir_all(root.join(nested.join("deeper"))).unwrap();
     fs::create_dir_all(root.join(nested.join(".git"))).unwrap();
     fs::create_dir_all(root.join(scope.join(".git"))).unwrap();
+    fs::create_dir_all(root.join(hidden_scope.join("inner"))).unwrap();
+    fs::create_dir_all(root.join(nested.join("deeper").join(".sss"))).unwrap();
 
     let changed = [
         nested.join("deeper").join("child.do"),
-        scope.join("root.do"),
+        nested.join("mixed.dO"),
+        scope.join("root.Do"),
+        scope.join("uppercase.DO"),
     ];
     let ignored = [
         scope.join(".git").join("metadata.do"),
         nested.join(".git").join("metadata.do"),
-        scope.join("uppercase.DO"),
+        scope.join(".sss.do"),
+        nested.join("deeper").join(".hidden.DO"),
+        hidden_scope.join("inner").join("hidden-child.DO"),
+        nested.join("deeper").join(".sss").join("hidden-child.Do"),
+        scope.join("script.ado"),
+        nested.join("backup.do.bak"),
         scope.join("notes.txt"),
         "sibling.do".into(),
     ];
@@ -274,14 +286,30 @@ fn limits_an_explicit_directory_to_lowercase_do_files_and_skips_git_metadata() {
         fs::write(root.join(path), source).unwrap();
     }
 
+    let preview = run(root, &["fmt", "project dir", "--dry-run"]);
+    assert_eq!(preview.status.code(), Some(0));
+    assert!(preview.stderr.is_empty());
+    let expected: String = changed
+        .iter()
+        .map(|path| {
+            format!(
+                "--- {path}\n+++ {path}\n@@ -1 +1 @@\n-  gen  x=1\n+gen x = 1\n",
+                path = path.display()
+            )
+        })
+        .collect();
+    assert_eq!(String::from_utf8(preview.stdout).unwrap(), expected);
+    for path in changed.iter().chain(&ignored) {
+        assert_eq!(fs::read(root.join(path)).unwrap(), source);
+    }
+
     let output = run(root, &["fmt", "project dir"]);
     assert_eq!(output.status.code(), Some(0));
     assert!(output.stderr.is_empty());
-    let expected = format!(
-        "Formatted {}\nFormatted {}\n",
-        changed[0].display(),
-        changed[1].display()
-    );
+    let expected: String = changed
+        .iter()
+        .map(|path| format!("Formatted {}\n", path.display()))
+        .collect();
     assert_eq!(output.stdout, expected.as_bytes());
     for path in changed {
         assert_eq!(fs::read(root.join(path)).unwrap(), b"gen x = 1\n");
@@ -290,10 +318,18 @@ fn limits_an_explicit_directory_to_lowercase_do_files_and_skips_git_metadata() {
         assert_eq!(fs::read(root.join(path)).unwrap(), source);
     }
 
-    let explicit_file = scope.join("notes.txt");
-    let output = run(root, &["fmt", explicit_file.to_str().unwrap()]);
+    for path in [scope.join("notes.txt"), scope.join(".sss.do")] {
+        let output = run(root, &[OsStr::new("fmt"), path.as_os_str()]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(fs::read(root.join(path)).unwrap(), b"gen x = 1\n");
+    }
+
+    let output = run(root, &[OsStr::new("fmt"), hidden_scope.as_os_str()]);
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(fs::read(root.join(explicit_file)).unwrap(), b"gen x = 1\n");
+    assert_eq!(
+        fs::read(root.join(hidden_scope.join("inner").join("hidden-child.DO"))).unwrap(),
+        b"gen x = 1\n"
+    );
 }
 
 #[test]

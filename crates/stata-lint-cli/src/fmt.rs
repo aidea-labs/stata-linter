@@ -21,7 +21,7 @@ pub fn command() -> Command {
                 .value_name("PATH")
                 .value_parser(value_parser!(PathBuf))
                 .default_value(".")
-                .help("File or directory to format (directories are searched recursively for .do files)"),
+                .help("File or directory to format. Directory scans find .do files recursively (case-insensitive) and skip names starting with a dot."),
         )
         .arg(
             Arg::new("dry-run")
@@ -65,7 +65,7 @@ fn format_directory(path: &Path, dry_run: bool) -> ExitCode {
         };
         for entry in entries {
             let entry = match entry {
-                Ok(entry) if entry.file_name() == ".git" => continue,
+                Ok(entry) if entry.file_name().as_encoded_bytes().starts_with(b".") => continue,
                 Ok(entry) => entry,
                 Err(error) => {
                     traversal_errors.push((directory.clone(), error));
@@ -75,7 +75,12 @@ fn format_directory(path: &Path, dry_run: bool) -> ExitCode {
             let path = entry.path();
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => directories.push(path),
-                Ok(kind) if kind.is_file() && path.extension() == Some(OsStr::new("do")) => {
+                Ok(kind)
+                    if kind.is_file()
+                        && path
+                            .extension()
+                            .is_some_and(|extension| extension.eq_ignore_ascii_case("do")) =>
+                {
                     files.push(path);
                 }
                 Ok(_) => {}
