@@ -4,4 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-stata-lint = { version = "0.1.0", path = "../stata-lint" }
+clap = "4"
+
+[[bin]]
+name = "stata-linter"
+path = "src/main.rs"
