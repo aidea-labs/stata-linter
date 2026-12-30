@@ -5,6 +5,10 @@ edition = "2024"
 
 [dependencies]
 clap = "4"
+diffy = "0.5"
+stata-fmt = { path = "../stata-fmt", version = "0.1.0" }
+stata-lint = { path = "../stata-lint", version = "0.1.0" }
+tempfile = "3"
 
 [[bin]]
 name = "stata-linter"

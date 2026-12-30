@@ -43,8 +43,14 @@ fn help_lists_only_supported_options_and_is_the_default() {
     assert_eq!(fs::read_dir(&directory.0).unwrap().count(), 0);
 
     let help = std::str::from_utf8(&default.stdout).expect("invalid UTF-8 on stdout");
-    let (usage, options) = help.split_once("\nOptions:\n").expect("missing options");
-    assert_eq!(usage.trim(), "Usage: stata-linter");
+    let (usage, help) = help.split_once("\nCommands:\n").expect("missing commands");
+    let (commands, options) = help.split_once("\nOptions:\n").expect("missing options");
+    assert_eq!(usage.trim(), "Usage: stata-linter [COMMAND]");
+    let command_names: Vec<_> = commands
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert_eq!(command_names, ["fmt", "help"]);
     let flags: Vec<_> = options
         .split_whitespace()
         .filter(|word| word.starts_with('-'))
@@ -83,7 +89,8 @@ fn unsupported_arguments_fail_with_a_usage_error() {
     for arguments in [
         &["dofile.do"][..],
         &["lint"],
-        &["fmt"],
+        &["fmt", "dofile.do", "other.do"],
+        &["fmt", "--diff", "dofile.do"],
         &["format"],
         &["format", "dofile.do"],
         &["--fix", "dofile.do"],
