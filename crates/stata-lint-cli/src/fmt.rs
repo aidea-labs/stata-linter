@@ -1,5 +1,4 @@
 use std::{
-    borrow::Cow,
     fs,
     io::{self, Write},
     path::Path,
@@ -8,11 +7,11 @@ use std::{
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use diffy::DiffOptions;
-use stata_fmt::{FormatError, LintOptions};
-use stata_lint::{Diagnostic, Severity};
+use stata_fmt::FormatError;
+use stata_lint::{LintOptions, Severity};
 use tempfile::NamedTempFile;
 
-use crate::lint::{discover_targets, path_argument};
+use crate::lint::{check, discover_targets, path_argument, write_diagnostics};
 
 pub fn command() -> Command {
     Command::new("fmt")
@@ -67,7 +66,7 @@ fn format_file(path: &Path, dry_run: bool) -> io::Result<ExitCode> {
         Err(error) => {
             eprintln!("error: {}: {error}", path.display());
             if let FormatError::Syntax(diagnostics) = error {
-                report_diagnostics(path, &source, diagnostics);
+                write_diagnostics(&mut io::stderr().lock(), path, &source, diagnostics)?;
             }
             return Ok(ExitCode::FAILURE);
         }
@@ -87,13 +86,10 @@ fn format_file(path: &Path, dry_run: bool) -> io::Result<ExitCode> {
         }
     }
 
-    let remaining = stata_lint::lint_with_options(&formatted, &options)
-        .into_iter()
-        .map(|finding| finding.diagnostic)
-        .filter(|diagnostic| {
-            diagnostic.severity == Severity::Warning || diagnostic.code == "ST024"
-        });
-    report_diagnostics(path, &formatted, remaining);
+    let remaining = check(&formatted, &options).filter(|diagnostic| {
+        diagnostic.severity == Severity::Warning || diagnostic.code == "ST024"
+    });
+    write_diagnostics(&mut io::stderr().lock(), path, &formatted, remaining)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -130,40 +126,6 @@ fn replace_file(
     }
     temporary.persist(target).map_err(|error| error.error)?;
     Ok(())
-}
-
-fn report_diagnostics(
-    path: &Path,
-    source: &str,
-    diagnostics: impl IntoIterator<Item = Diagnostic<Cow<'static, str>>>,
-) {
-    let (mut line, mut column) = (1, 1);
-    let mut previous_offset = 0;
-    for diagnostic in diagnostics {
-        let mut chars = source[previous_offset..diagnostic.offset]
-            .chars()
-            .peekable();
-        while let Some(character) = chars.next() {
-            match character {
-                '\r' | '\n' => {
-                    if character == '\r' {
-                        chars.next_if_eq(&'\n');
-                    }
-                    line += 1;
-                    column = 1;
-                }
-                _ => column += 1,
-            }
-        }
-        eprintln!(
-            "{}:{line}:{column}: {}[{}]: {}",
-            path.display(),
-            diagnostic.severity,
-            diagnostic.code,
-            diagnostic.message
-        );
-        previous_offset = diagnostic.offset;
-    }
 }
 
 #[cfg(test)]

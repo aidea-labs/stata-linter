@@ -1,10 +1,14 @@
 use std::{
+    borrow::Cow,
     ffi::OsStr,
-    fs, io,
+    fmt::Display,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
 use clap::{Arg, ArgMatches, value_parser};
+use stata_lint::{Diagnostic, LintOptions};
 
 #[derive(Default)]
 pub struct Targets {
@@ -91,4 +95,84 @@ fn discover_directory(path: &Path, targets: &mut Targets) -> io::Result<()> {
             (left_path, left_error.raw_os_error()).cmp(&(right_path, right_error.raw_os_error()))
         });
     Ok(())
+}
+
+pub fn check(
+    source: &str,
+    options: &LintOptions,
+) -> impl Iterator<Item = Diagnostic<Cow<'static, str>>> {
+    stata_lint::lint_with_options(source, options)
+        .into_iter()
+        .map(|finding| finding.diagnostic)
+}
+
+/// Write diagnostics whose byte offsets are in source order.
+pub fn write_diagnostics<M: Display>(
+    writer: &mut impl Write,
+    path: &Path,
+    source: &str,
+    diagnostics: impl IntoIterator<Item = Diagnostic<M>>,
+) -> io::Result<()> {
+    let (mut line, mut column) = (1, 1);
+    let mut previous_offset = 0;
+    let mut previous_was_cr = false;
+    for diagnostic in diagnostics {
+        for character in source[previous_offset..diagnostic.offset].chars() {
+            match character {
+                '\n' if previous_was_cr => {}
+                '\r' | '\n' => {
+                    line += 1;
+                    column = 1;
+                }
+                _ => column += 1,
+            }
+            previous_was_cr = character == '\r';
+        }
+        writeln!(
+            writer,
+            "{}:{line}:{column}: {}[{}]: {}",
+            path.display(),
+            diagnostic.severity,
+            diagnostic.code,
+            diagnostic.message
+        )?;
+        previous_offset = diagnostic.offset;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stata_lint::Severity;
+
+    #[test]
+    fn writes_character_columns_across_mixed_line_endings() {
+        let source = "αx\rβy\n中z\r\n后w";
+        let diagnostics = [
+            ('x', Severity::Error, "ST001", "First message"),
+            ('y', Severity::Warning, "ST020", "Second message"),
+            ('z', Severity::Style, "ST024", "Third message"),
+            ('\n', Severity::Warning, "ST021", "Inside CRLF"),
+            ('w', Severity::Warning, "ST020", "Fourth line"),
+        ]
+        .map(|(character, severity, code, message)| Diagnostic {
+            severity,
+            code,
+            message,
+            offset: source.rfind(character).unwrap(),
+        });
+        let mut output = Vec::new();
+        write_diagnostics(&mut output, Path::new("样例 文件.do"), source, diagnostics).unwrap();
+        assert_eq!(
+            String::from_utf8(output).unwrap(),
+            concat!(
+                "样例 文件.do:1:2: error[ST001]: First message\n",
+                "样例 文件.do:2:2: warning[ST020]: Second message\n",
+                "样例 文件.do:3:2: style[ST024]: Third message\n",
+                "样例 文件.do:4:1: warning[ST021]: Inside CRLF\n",
+                "样例 文件.do:4:2: warning[ST020]: Fourth line\n",
+            ),
+        );
+    }
 }
