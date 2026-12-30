@@ -5,10 +5,74 @@ use std::{
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
+    process::ExitCode,
 };
 
-use clap::{Arg, ArgMatches, value_parser};
+use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use stata_lint::{Diagnostic, LintOptions};
+
+pub fn command() -> Command {
+    Command::new("lint")
+        .about("Check Stata files without modifying them")
+        .arg(path_argument("File or directory to check. Directory scans find .do files recursively (case-insensitive) and skip names starting with a dot."))
+        .arg(
+            Arg::new("analysis")
+                .long("analysis")
+                .action(ArgAction::SetTrue)
+                .help("Also check for missing-value filters, random seeds, and local macro scope (ST020–ST022)"),
+        )
+}
+
+pub fn run(matches: &ArgMatches) -> ExitCode {
+    let mut options = LintOptions::default();
+    if !matches.get_flag("analysis") {
+        for code in ["ST020", "ST021", "ST022"] {
+            options
+                .ignore(code)
+                .expect("analysis rules are implemented");
+        }
+    }
+
+    let targets = discover_targets(matches);
+    let mut failed = !targets.errors.is_empty();
+    let mut found = false;
+    let mut stdout = io::stdout().lock();
+    for (path, error) in targets.errors {
+        report_error(&path, error);
+    }
+    for path in targets.files {
+        match lint_file(&path, &options, &mut stdout) {
+            Ok(has_findings) => found |= has_findings,
+            Err(error) => {
+                failed = true;
+                report_error(&path, error);
+            }
+        }
+    }
+    match (failed, found) {
+        (true, _) => ExitCode::from(2),
+        (false, true) => ExitCode::FAILURE,
+        (false, false) => ExitCode::SUCCESS,
+    }
+}
+
+fn report_error(path: &Path, error: io::Error) {
+    let _ = writeln!(io::stderr().lock(), "error: {}: {error}", path.display());
+}
+
+fn lint_file(path: &Path, options: &LintOptions, writer: &mut impl Write) -> io::Result<bool> {
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::other("Expected a regular file"));
+    }
+    let source = fs::read_to_string(path)?;
+    let mut diagnostics = check(&source, options).peekable();
+    let found = diagnostics.peek().is_some();
+    if found {
+        write_diagnostics(writer, path, &source, diagnostics)?;
+        writer.flush()?;
+    }
+    Ok(found)
+}
 
 #[derive(Default)]
 pub struct Targets {

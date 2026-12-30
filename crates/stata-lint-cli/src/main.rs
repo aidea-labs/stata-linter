@@ -6,7 +6,8 @@ use std::{env, process::ExitCode};
 fn main() -> ExitCode {
     let command = clap::Command::new(env!("CARGO_BIN_NAME"))
         .version(env!("CARGO_PKG_VERSION"))
-        .subcommand(fmt::command());
+        .subcommand(fmt::command())
+        .subcommand(lint::command());
     let arguments = env::args_os();
 
     let matches = if arguments.len() == 1 {
@@ -17,6 +18,7 @@ fn main() -> ExitCode {
 
     match matches.subcommand() {
         Some(("fmt", matches)) => fmt::run(matches),
+        Some(("lint", matches)) => lint::run(matches),
         _ => ExitCode::SUCCESS,
     }
 }
