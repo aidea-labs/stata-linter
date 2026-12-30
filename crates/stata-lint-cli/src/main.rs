@@ -1,6 +1,7 @@
 mod fmt;
+mod lint;
 
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{env, process::ExitCode};
 
 fn main() -> ExitCode {
     let command = clap::Command::new(env!("CARGO_BIN_NAME"))
@@ -15,12 +16,7 @@ fn main() -> ExitCode {
     };
 
     match matches.subcommand() {
-        Some(("fmt", matches)) => fmt::run(
-            matches
-                .get_one::<PathBuf>("path")
-                .expect("fmt has a default path"),
-            matches.get_flag("dry-run"),
-        ),
+        Some(("fmt", matches)) => fmt::run(matches),
         _ => ExitCode::SUCCESS,
     }
 }

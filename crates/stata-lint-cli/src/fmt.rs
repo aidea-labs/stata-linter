@@ -1,28 +1,23 @@
 use std::{
     borrow::Cow,
-    ffi::OsStr,
     fs,
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     process::ExitCode,
 };
 
-use clap::{Arg, ArgAction, Command, value_parser};
+use clap::{Arg, ArgAction, ArgMatches, Command};
 use diffy::DiffOptions;
 use stata_fmt::{FormatError, LintOptions};
 use stata_lint::{Diagnostic, Severity};
 use tempfile::NamedTempFile;
 
+use crate::lint::{discover_targets, path_argument};
+
 pub fn command() -> Command {
     Command::new("fmt")
         .about("Format Stata files in place")
-        .arg(
-            Arg::new("path")
-                .value_name("PATH")
-                .value_parser(value_parser!(PathBuf))
-                .default_value(".")
-                .help("File or directory to format. Directory scans find .do files recursively (case-insensitive) and skip names starting with a dot."),
-        )
+        .arg(path_argument("File or directory to format. Directory scans find .do files recursively (case-insensitive) and skip names starting with a dot."))
         .arg(
             Arg::new("dry-run")
                 .long("dry-run")
@@ -31,73 +26,14 @@ pub fn command() -> Command {
         )
 }
 
-pub fn run(path: &Path, dry_run: bool) -> ExitCode {
-    match fs::metadata(path) {
-        Ok(metadata) if metadata.is_dir() => format_directory(path, dry_run),
-        Ok(_) => format_one_file(path, dry_run),
-        Err(error) => report_io_error(path, error),
-    }
-}
-
-fn format_directory(path: &Path, dry_run: bool) -> ExitCode {
-    let target = match fs::canonicalize(path) {
-        Ok(target) => target,
-        Err(error) => return report_io_error(path, error),
-    };
-    if path.file_name() == Some(OsStr::new(".git"))
-        || target
-            .components()
-            .any(|component| component.as_os_str() == ".git")
-    {
-        return ExitCode::SUCCESS;
-    }
-
-    let mut directories = vec![path.to_path_buf()];
-    let mut files = Vec::new();
-    let mut traversal_errors = Vec::new();
-    while let Some(directory) = directories.pop() {
-        let entries = match fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) => {
-                traversal_errors.push((directory, error));
-                continue;
-            }
-        };
-        for entry in entries {
-            let entry = match entry {
-                Ok(entry) if entry.file_name().as_encoded_bytes().starts_with(b".") => continue,
-                Ok(entry) => entry,
-                Err(error) => {
-                    traversal_errors.push((directory.clone(), error));
-                    continue;
-                }
-            };
-            let path = entry.path();
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => directories.push(path),
-                Ok(kind)
-                    if kind.is_file()
-                        && path
-                            .extension()
-                            .is_some_and(|extension| extension.eq_ignore_ascii_case("do")) =>
-                {
-                    files.push(path);
-                }
-                Ok(_) => {}
-                Err(error) => traversal_errors.push((path, error)),
-            }
-        }
-    }
-
-    files.sort();
-    traversal_errors.sort_by(|(left_path, left_error), (right_path, right_error)| {
-        (left_path, left_error.raw_os_error()).cmp(&(right_path, right_error.raw_os_error()))
-    });
+pub fn run(matches: &ArgMatches) -> ExitCode {
+    let dry_run = matches.get_flag("dry-run");
+    let targets = discover_targets(matches);
     let mut status = ExitCode::SUCCESS;
-    for (path, error) in traversal_errors {
+    for (path, error) in targets.errors {
         status = report_io_error(&path, error);
     }
-    for file in files {
+    for file in targets.files {
         if format_one_file(&file, dry_run) != ExitCode::SUCCESS {
             status = ExitCode::FAILURE;
         }
