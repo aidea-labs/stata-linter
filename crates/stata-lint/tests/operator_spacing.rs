@@ -95,7 +95,7 @@ fn subplots_keep_options_and_qualifiers_separate() {
         ),
         "graph twoway (scatter y x if f(x, 2) == 0, mcolor(navy)) (lfit y x if foreign == 1 in 1/10 [aw=w]), title(if x==1)"
     );
-    let sample = include_str!("../../stata-syntax/tests/fixtures/dirty.do");
+    let sample = include_str!("fixtures/dirty.do");
     let fixed = apply(sample);
     for text in [
         "gen double price_k = price / 1000",

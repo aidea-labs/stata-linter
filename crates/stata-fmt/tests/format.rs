@@ -150,7 +150,7 @@ fn semicolon_commands_and_expression_contexts_keep_their_meaning() {
 
 #[test]
 fn sample_formats_and_retains_its_quote_warning() {
-    let source = include_str!("../../stata-syntax/tests/fixtures/dirty.do");
+    let source = include_str!("fixtures/dirty.do");
     let output = format(source).unwrap();
     assert!(output.contains("gen double price_k = price / 1000"));
     assert!(output.contains("    quietly summarize `var', detail"));
