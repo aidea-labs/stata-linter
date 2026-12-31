@@ -1,0 +1,47 @@
+name: Checks and release planning
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  workspace-tests:
+    name: Workspace tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cargo test --workspace --locked
+
+  release-please:
+    name: Release Please
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: workspace-tests
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+      - name: Build and publish the CLI draft release
+        if: ${{ !cancelled() && steps.release.outputs['crates/stata-lint-cli--release_created'] == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release.outputs['crates/stata-lint-cli--tag_name'] }}
+          RELEASE_SHA: ${{ steps.release.outputs['crates/stata-lint-cli--sha'] }}
+        run: |
+          # Dispatch works with GITHUB_TOKEN, and the tag ref pins every build to the release commit.
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')
+          if [ "$tag_sha" != "$RELEASE_SHA" ]; then
+            echo "Release tag $RELEASE_TAG points to $tag_sha, expected $RELEASE_SHA" >&2
+            exit 1
+          fi
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG" -f "tag=$RELEASE_TAG"

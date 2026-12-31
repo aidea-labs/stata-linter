@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.6.0/schemas/config.json",
+  "release-type": "rust",
+  "plugins": ["cargo-workspace"],
+  "initial-version": "0.1.0",
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  "tag-separator": "-",
+  "packages": {
+    "crates/stata-syntax": { "component": "stata-syntax" },
+    "crates/stata-lint": { "component": "stata-lint" },
+    "crates/stata-fmt": { "component": "stata-fmt" },
+    "crates/stata-lint-cli": {
+      "component": "stata-lint-cli",
+      "draft": true,
+      "force-tag-creation": true
+    }
+  }
+}
