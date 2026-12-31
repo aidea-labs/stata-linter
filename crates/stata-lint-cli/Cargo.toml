@@ -2,6 +2,10 @@
 name = "stata-lint-cli"
 version = "0.1.0"
 edition = "2024"
+description = "Command-line tool for linting and formatting Stata do-files."
+license = "MIT"
+repository = "https://github.com/aidea-labs/stata-linter"
+readme = false
 
 [dependencies]
 clap = "4"

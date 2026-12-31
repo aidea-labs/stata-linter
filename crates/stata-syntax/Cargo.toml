@@ -2,5 +2,9 @@
 name = "stata-syntax"
 version = "0.1.0"
 edition = "2024"
+description = "Lexer and command structure analysis for Stata source code."
+license = "MIT"
+repository = "https://github.com/aidea-labs/stata-linter"
+readme = false
 
 [dependencies]
