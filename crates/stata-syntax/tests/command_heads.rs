@@ -34,6 +34,20 @@ fn names_need_no_dictionary_and_do_not_consume_arguments() {
 }
 
 #[test]
+fn legacy_for_is_distinct_from_modern_loops_and_prefixes() {
+    let source = "qui for num 1 2: display X";
+    let actual = head(source).unwrap();
+    assert_eq!(text(source, actual.name), "for");
+    assert_eq!(actual.prefixes.len(), 1);
+    assert_eq!(actual.prefixes[0].kind, Quietly);
+    let tokens = lex(source);
+    let args = commands_from_tokens(&tokens)[0]
+        .arguments(source, &tokens)
+        .unwrap();
+    assert_eq!(text(source, args), "num 1 2: display X");
+}
+
+#[test]
 fn simple_prefixes_allow_abbreviations_with_or_without_a_colon() {
     for (kind, full, min) in [
         (Quietly, "quietly", 3),

@@ -1,4 +1,4 @@
-use stata_syntax::{Command, Delimiter, Span, Token, TokenKind::*};
+use stata_syntax::{Command, Delimiter, Span, Token, TokenKind::*, abbreviations};
 
 use crate::{Diagnostic, Finding, Severity, TextEdit, is_display_warning, operator_spacing};
 
@@ -30,8 +30,6 @@ fn structured_arguments(name: &str) -> bool {
     const ABBREVIATIONS: &[(&str, usize)] = &[
         ("describe", 1),
         ("display", 2),
-        ("format", 3),
-        ("forvalues", 4),
         ("generate", 1),
         ("global", 3),
         ("graph", 2),
@@ -69,6 +67,8 @@ fn structured_arguments(name: &str) -> bool {
         "estimates",
         "exit",
         "export",
+        "format",
+        "forvalues",
         "gettoken",
         "gsort",
         "histogram",
@@ -128,7 +128,7 @@ pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
         .iter()
         .filter(|t| t.span.start >= name.end && is_code(source, t))
         .map(|t| &source[t.span.start..t.span.end]);
-    match &source[name.start..name.end] {
+    match abbreviations::command(&source[name.start..name.end]) {
         // A one-line conditional can run an arbitrary command.
         "if" | "else" | "while" => code
             .iter()
@@ -142,7 +142,7 @@ pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
             args.next().is_some_and(|s| "local".starts_with(s))
         }
         // A literal list may contain arbitrary text. A named list is code.
-        s if s.len() >= 4 && "foreach".starts_with(s) => args.nth(1) != Some("of"),
+        "foreach" => args.nth(1) != Some("of"),
         s if s.len() >= 3 && "label".starts_with(s) => {
             let Some(subcommand) = args.next() else {
                 return false;

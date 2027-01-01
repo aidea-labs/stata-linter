@@ -113,8 +113,10 @@ pub(super) fn check(
         let name = &source[head.name.start..head.name.end];
         if !code.iter().any(|t| t.kind == Comma)
             || (mode == Delimiter::Semicolon && code.last().unwrap().kind != Semicolon)
-            || (name.len() >= 4 && "foreach".starts_with(name))
-            || matches!(name, "note" | "notes" | "char" | "shell" | "winexec")
+            || matches!(
+                name,
+                "foreach" | "note" | "notes" | "char" | "shell" | "winexec"
+            )
         {
             continue;
         }

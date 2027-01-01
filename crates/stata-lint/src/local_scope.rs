@@ -4,7 +4,8 @@ use std::{
 };
 
 use stata_syntax::{
-    Command, ProgramBlock, ProgramBlocks, Token, TokenKind::*, global_macros, local_macros,
+    Command, ProgramBlock, ProgramBlocks, Token, TokenKind::*, abbreviations, global_macros,
+    local_macros,
 };
 
 use crate::{Diagnostic, Severity};
@@ -90,7 +91,7 @@ fn definitions(source: &str, tokens: &[Token], command: &Command, mut define: im
     let Some(head) = command.head(source, tokens) else {
         return;
     };
-    let name = &source[head.name.start..head.name.end];
+    let name = abbreviations::command(&source[head.name.start..head.name.end]);
     let mut args = tokens[command.token_range.clone()]
         .iter()
         .copied()
@@ -120,14 +121,19 @@ fn definitions(source: &str, tokens: &[Token], command: &Command, mut define: im
             }
         }
         "syntax" => syntax_names(source, &args.collect::<Vec<_>>(), define),
-        s if s.len() >= 4 && ("foreach".starts_with(s) || "forvalues".starts_with(s)) => {
+        "foreach" | "forvalues" => {
             if let Some(variable) = args.next().and_then(|t| literal(source, t))
-                && args
-                    .next()
-                    .is_some_and(|t| matches!(text(source, t), "in" | "of" | "="))
+                && let Some(separator) = args.next()
                 && args.next_back().is_some_and(|t| t.kind == LeftBrace)
             {
-                define(variable);
+                match (name, text(source, separator)) {
+                    // An empty literal list is valid, but "of" needs a list type.
+                    ("foreach", "in") => define(variable),
+                    ("foreach", "of") | ("forvalues", "=") if args.next().is_some() => {
+                        define(variable)
+                    }
+                    _ => {}
+                }
             }
         }
         "levelsof" => {

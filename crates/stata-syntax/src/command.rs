@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Span, Token, TokenKind, lex, token::DelimiterState};
+use crate::{Span, Token, TokenKind, abbreviations, lex, token::DelimiterState};
 
 /// A logical command from its first through its last code token.
 /// Both ranges are half-open and retain any intervening comments and whitespace.
@@ -414,8 +414,10 @@ impl Command {
 }
 
 fn accepts_sample_qualifiers(command: &str) -> bool {
-    !(matches!(command, "if" | "else" | "while" | "foreach" | "forvalues")
-        || is_macro_definition(command))
+    !(matches!(
+        abbreviations::command(command),
+        "if" | "else" | "while" | "for" | "foreach" | "forvalues"
+    ) || is_macro_definition(command))
 }
 
 pub(crate) fn is_macro_definition(command: &str) -> bool {
