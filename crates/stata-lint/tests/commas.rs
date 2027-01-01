@@ -167,3 +167,11 @@ fn ambiguous_and_non_code_gaps_are_preserved() {
         assert_eq!(findings.len(), lint(source).len());
     }
 }
+
+#[test]
+fn simulation_prefix_and_inner_command_keep_their_comma_edits() {
+    check_edits(
+        "simulate mean=r(mean),reps(2): summarize mpg,detail",
+        "simulate mean=r(mean), reps(2): summarize mpg, detail",
+    );
+}

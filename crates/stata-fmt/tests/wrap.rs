@@ -1097,3 +1097,13 @@ fn skips_protected_ambiguous_and_unbreakable_semicolon_commands() {
     let stray = "reg y x, robust beta level(95);";
     check(stray, stray, &settings(24));
 }
+
+#[test]
+fn simulation_prefix_keeps_statistic_specification_and_inner_command() {
+    let source = "simulate (stats: avg=(r(mean))),reps(2): summarize mpg,detail";
+    check(
+        source,
+        "simulate (stats: avg=(r(mean))), reps(2): summarize mpg, detail",
+        &settings(80),
+    );
+}

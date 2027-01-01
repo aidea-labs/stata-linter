@@ -1,4 +1,4 @@
-use stata_syntax::{BraceBlocks, Command, ProgramBlocks, Span, Token, TokenKind::*};
+use stata_syntax::{BraceBlocks, Command, PrefixKind, ProgramBlocks, Span, Token, TokenKind::*};
 
 use crate::{Diagnostic, Severity};
 
@@ -102,6 +102,16 @@ pub(super) fn check(
         let Some(head) = command.head(source, tokens) else {
             continue;
         };
+        // Simulations have their own seed option and execute the inner
+        // command repeatedly. Until ST021 models that context, retain its
+        // existing scope rather than treating a simulated command as direct.
+        if head
+            .prefixes
+            .iter()
+            .any(|prefix| prefix.kind == PrefixKind::Simulate)
+        {
+            continue;
+        }
         let name = &source[head.name.start..head.name.end];
         let args: Vec<_> = code
             .iter()

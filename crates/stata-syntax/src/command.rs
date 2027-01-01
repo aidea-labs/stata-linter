@@ -57,12 +57,15 @@ pub enum PrefixKind {
     Capture,
     By,
     Bysort,
+    /// Monte Carlo simulation with a statistic list and options before the colon.
+    Simulate,
 }
 
 impl PrefixKind {
     pub(crate) fn from_word(word: &str) -> Option<Self> {
         match word {
             "by" => Some(Self::By),
+            "simulate" => Some(Self::Simulate),
             _ if word.len() >= 3 && "bysort".starts_with(word) => Some(Self::Bysort),
             _ if word.len() >= 3 && "quietly".starts_with(word) => Some(Self::Quietly),
             _ if word.len() >= 3 && "capture".starts_with(word) => Some(Self::Capture),
@@ -120,6 +123,7 @@ impl Command {
                 return Some(CommandHead { name, prefixes });
             };
             let end = match kind {
+                PrefixKind::Simulate => simulate_prefix_end(source, &mut code)?,
                 PrefixKind::By | PrefixKind::Bysort => {
                     let (index, colon) = outer_tokens(&mut code)
                         .enumerate()
@@ -541,6 +545,52 @@ fn is_macro(kind: TokenKind) -> bool {
             | TokenKind::UnterminatedLocalMacro
             | TokenKind::UnterminatedGlobalMacro
     )
+}
+
+// In addition to opaque lexical macro names, a simulate statistic may contain
+// an unevaluated inline macro expression or extended function. Its opening
+// backtick and closing apostrophe are separate tokens in the current lexer.
+// Do not confuse a colon inside that expression with the prefix separator.
+fn simulate_prefix_end(source: &str, code: &mut impl Iterator<Item = Token>) -> Option<usize> {
+    use TokenKind::*;
+
+    let mut groups = Vec::new();
+    let mut expansions = 0usize;
+    let mut has_header = false;
+    for token in code {
+        if matches!(
+            token.kind,
+            Semicolon | UnterminatedString | UnterminatedLocalMacro | UnterminatedGlobalMacro
+        ) {
+            return None;
+        }
+        let text = source.get(token.span.start..token.span.end)?;
+        if text == "`" && source[token.span.end..].starts_with([':', '=']) {
+            expansions += 1;
+            has_header = true;
+            continue;
+        }
+        if expansions != 0 {
+            if text == "'" {
+                expansions -= 1;
+            }
+            continue;
+        }
+        match token.kind {
+            LeftParen => groups.push(RightParen),
+            LeftBracket => groups.push(RightBracket),
+            LeftBrace => groups.push(RightBrace),
+            RightParen | RightBracket | RightBrace => {
+                if groups.pop()? != token.kind {
+                    return None;
+                }
+            }
+            Colon if groups.is_empty() => return has_header.then_some(token.span.end),
+            _ => {}
+        }
+        has_header = true;
+    }
+    None
 }
 
 // Keep the two endpoints of each outer group, hiding everything inside it.
