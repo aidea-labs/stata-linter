@@ -5,7 +5,7 @@ use std::{collections::HashSet, ops::Range};
 
 use stata_lint::{Finding, LintOptions, WrapMode};
 use stata_syntax::{
-    Command, Delimiter, Span, Token, TokenKind, commands_from_tokens, lex,
+    Command, Delimiter, Span, Token, TokenKind, abbreviations, commands_from_tokens, lex,
     program_blocks_from_commands,
 };
 
@@ -18,25 +18,25 @@ struct Layout<'a> {
 }
 
 fn estimator(name: &str) -> bool {
-    (name.len() >= 3 && "regress".starts_with(name))
-        || matches!(name, "ivregress" | "logit" | "probit" | "xtreg")
+    matches!(name, "regress" | "ivregress" | "logit" | "probit" | "xtreg")
 }
 
 fn logical_command(name: &str) -> bool {
-    (name.len() >= 3 && "generate".starts_with(name))
-        || matches!(name, "replace" | "assert" | "if" | "while" | "else")
+    matches!(
+        name,
+        "generate" | "replace" | "assert" | "if" | "while" | "else"
+    )
 }
 
 fn varlist_command(name: &str) -> bool {
-    let abbreviated = |full: &str, min| name.len() >= min && full.starts_with(name);
     estimator(name)
-        || abbreviated("list", 1)
-        || abbreviated("summarize", 2)
-        || abbreviated("describe", 1)
-        || abbreviated("correlate", 3)
         || matches!(
             name,
-            "keep"
+            "list"
+                | "summarize"
+                | "describe"
+                | "correlate"
+                | "keep"
                 | "drop"
                 | "order"
                 | "sort"
@@ -226,7 +226,7 @@ fn logical_body(source: &str, code: &[Token], head: Span, args: Option<Span>) ->
     use TokenKind::*;
 
     let text = |span: Span| &source[span.start..span.end];
-    let name = text(head);
+    let name = abbreviations::command(text(head));
     let mut body = code
         .iter()
         .filter(|t| t.span.start >= head.end && t.kind != Whitespace);
@@ -311,7 +311,7 @@ fn parts(
     start: usize,
     head: Span,
 ) -> Option<(Vec<Span>, Range<usize>)> {
-    let name = &source[head.start..head.end];
+    let name = abbreviations::command(&source[head.start..head.end]);
     let list = command.options(source, tokens);
     let body = Span {
         start,
@@ -495,9 +495,13 @@ pub(super) fn apply(
         let Some(head) = command.head(source, &tokens) else {
             continue;
         };
-        let name = &source[head.name.start..head.name.end];
+        let spelling = &source[head.name.start..head.name.end];
+        if defined.contains(spelling) {
+            continue;
+        }
+        let name = abbreviations::command(spelling);
         let plot = plots::is_candidate(name);
-        if !(varlist_command(name) || logical_command(name) || plot) || defined.contains(name) {
+        if !(varlist_command(name) || logical_command(name) || plot) {
             continue;
         }
         let Some((start, newline)) = line(source, &tokens, &command) else {

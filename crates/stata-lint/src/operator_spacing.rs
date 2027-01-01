@@ -1,4 +1,4 @@
-use stata_syntax::{Command, Span, Token, TokenKind::*};
+use stata_syntax::{Command, Span, Token, TokenKind::*, abbreviations};
 
 fn text(source: &str, token: Token) -> &str {
     &source[token.span.start..token.span.end]
@@ -166,7 +166,7 @@ pub(super) fn offsets(source: &str, tokens: &[Token], command: &Command, name: S
     }) {
         return offsets;
     }
-    let name = &source[name.start..name.end];
+    let name = abbreviations::command(&source[name.start..name.end]);
     let abbreviated = |full: &str, min| name.len() >= min && full.starts_with(name);
     if matches!(name, "if" | "while" | "else") {
         if let Some((last, mut condition)) = code.split_last()
@@ -186,11 +186,10 @@ pub(super) fn offsets(source: &str, tokens: &[Token], command: &Command, name: S
         && "twoway".starts_with(text(source, *kind))
     {
         plots(source, body, &mut offsets);
-    } else if abbreviated("generate", 3)
-        || matches!(name, "replace" | "egen" | "scalar")
-        || abbreviated("local", 3)
-        || abbreviated("global", 3)
-    {
+    } else if matches!(
+        name,
+        "generate" | "replace" | "egen" | "scalar" | "local" | "global"
+    ) {
         if let Some(span) = command.arguments(source, tokens) {
             let args = in_span(&code, span);
             if let Some(index) = args.iter().position(|t| text(source, *t) == "=")
@@ -213,7 +212,7 @@ pub(super) fn offsets(source: &str, tokens: &[Token], command: &Command, name: S
                 );
             }
         }
-    } else if (abbreviated("display", 2) || name == "assert")
+    } else if matches!(name, "display" | "assert")
         && let Some(span) = command.arguments(source, tokens)
     {
         let args = in_span(&code, span);

@@ -196,6 +196,22 @@ fn structural_errors_return_original_diagnostics_without_partial_output() {
 }
 
 #[test]
+fn formats_short_commands_without_expanding_their_names() {
+    for (source, expected) in [
+        ("g y=runiform()", "g y = runiform()"),
+        ("cap ge  y=x+1", "cap ge y = x + 1"),
+        ("cou if x>2", "cou if x > 2"),
+        ("as runiform()<1", "as runiform() < 1"),
+        ("sca foo=runiform()", "sca foo = runiform()"),
+        ("mat  M=(runiform())", "mat M=(runiform())"),
+        ("ta x,missing", "ta x, missing"),
+        ("cor x z,means", "cor x z, means"),
+    ] {
+        check(source, expected);
+    }
+}
+
+#[test]
 fn simulate_saving_preserves_literal_filenames_and_formats_the_inner_command() {
     check(
         "simul avg=r(mean),reps(2) sa(file  name.dta,replace): sum   x,detail",

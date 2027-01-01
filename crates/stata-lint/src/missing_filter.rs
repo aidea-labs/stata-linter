@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use stata_syntax::{Command, Token, TokenKind::*};
+use stata_syntax::{Command, Token, TokenKind::*, abbreviations};
 
 use crate::{Diagnostic, Severity};
 
@@ -123,7 +123,7 @@ pub(super) fn check(
             continue;
         };
         let name = &source[head.name.start..head.name.end];
-        if (name.len() >= 2 && "display".starts_with(name))
+        if abbreviations::command(name) == "display"
             || code.iter().any(|t| {
                 t.kind == Colon && t.span.start >= head.name.end && t.span.start < span.start
             })

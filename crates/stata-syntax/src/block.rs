@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use crate::{
-    Command, Span, Token, TokenKind, command::is_macro_definition, commands_from_tokens, lex,
+    Command, Span, Token, TokenKind, abbreviations, command::is_macro_definition,
+    commands_from_tokens, lex,
 };
 
 /// A block in the logical command stream, including its opening command.
@@ -160,7 +161,7 @@ fn program_boundary(source: &str, tokens: &[Token], command: &Command) -> Option
         return (head.prefixes.is_empty() && tail.next().is_none())
             .then_some(ProgramBoundary::End(head.name));
     }
-    if keyword.len() < 2 || !"program".starts_with(keyword) {
+    if abbreviations::command(keyword) != "program" {
         return None;
     }
 

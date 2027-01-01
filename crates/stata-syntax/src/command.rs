@@ -414,14 +414,14 @@ impl Command {
 }
 
 fn accepts_sample_qualifiers(command: &str) -> bool {
-    !(matches!(
+    !matches!(
         abbreviations::command(command),
-        "if" | "else" | "while" | "for" | "foreach" | "forvalues"
-    ) || is_macro_definition(command))
+        "if" | "else" | "while" | "for" | "foreach" | "forvalues" | "local" | "global"
+    )
 }
 
 pub(crate) fn is_macro_definition(command: &str) -> bool {
-    command.len() >= 3 && ("local".starts_with(command) || "global".starts_with(command))
+    matches!(abbreviations::command(command), "local" | "global")
 }
 
 fn follows_assignment(source: &str, previous: Option<Token>) -> bool {

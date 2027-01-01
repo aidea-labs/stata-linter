@@ -1,4 +1,6 @@
-use stata_syntax::{BraceBlocks, Command, PrefixKind, ProgramBlocks, Span, Token, TokenKind::*};
+use stata_syntax::{
+    BraceBlocks, Command, PrefixKind, ProgramBlocks, Span, Token, TokenKind::*, abbreviations,
+};
 
 use crate::{Diagnostic, Severity};
 
@@ -37,15 +39,13 @@ fn expression(
             end: last.span.start,
         });
     }
-    let abbreviated = |full: &str, min| name.len() >= min && full.starts_with(name);
-    if abbreviated("display", 2) || name == "assert" {
+    if matches!(name, "display" | "assert") {
         return command.arguments(source, tokens);
     }
-    if abbreviated("generate", 3)
-        || abbreviated("local", 3)
-        || abbreviated("global", 3)
-        || matches!(name, "replace" | "scalar" | "matrix")
-    {
+    if matches!(
+        name,
+        "generate" | "local" | "global" | "replace" | "scalar" | "matrix"
+    ) {
         let span = command.arguments(source, tokens)?;
         let eq = args.iter().position(|t| text(source, *t) == "=")?;
         if eq > 0 && args[eq].span.end < span.end {
@@ -112,7 +112,7 @@ pub(super) fn check(
         {
             continue;
         }
-        let name = &source[head.name.start..head.name.end];
+        let name = abbreviations::command(&source[head.name.start..head.name.end]);
         let args: Vec<_> = code
             .iter()
             .copied()

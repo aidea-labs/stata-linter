@@ -108,7 +108,7 @@ fn definitions(source: &str, tokens: &[Token], command: &Command, mut define: im
                 )
         });
     match name {
-        "loc" | "loca" | "local" | "marksample" | "unab" | "fvunab" | "tsunab" => {
+        "local" | "marksample" | "unab" | "fvunab" | "tsunab" => {
             if let Some(name) = args.next().and_then(|t| literal(source, t)) {
                 define(name);
             }

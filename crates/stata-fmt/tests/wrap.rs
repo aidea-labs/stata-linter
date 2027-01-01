@@ -487,6 +487,18 @@ fn filters_break_only_after_outer_logical_operators() {
 }
 
 #[test]
+fn abbreviated_logical_commands_wrap_unless_shadowed_by_local_programs() {
+    for head in ["g ok =", "ge ok =", "as", "asser"] {
+        let source = format!("{head} left == 1 & right == 2");
+        let expected = format!("{head} left == 1 & ///\n    right == 2");
+        check(&source, &expected, &settings(23));
+        let name = head.split_whitespace().next().unwrap();
+        let local = format!("program define {name}\nend\n{source}");
+        check(&local, &local, &settings(23));
+    }
+}
+
+#[test]
 fn logical_assignments_keep_operators_and_unary_signs_with_their_operands() {
     let source = concat!(
         "generate byte eligible = !missing(mpg, weight, rep78) & mpg >= 20 & ",
