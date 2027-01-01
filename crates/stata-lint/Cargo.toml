@@ -1,6 +1,6 @@
 [package]
 name = "stata-lint"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Library for checking Stata source code for syntax errors, style issues, and common mistakes."
 license = "MIT"
@@ -8,4 +8,4 @@ repository = "https://github.com/aidea-labs/stata-linter"
 readme = false
 
 [dependencies]
-stata-syntax = { version = "0.1.0", path = "../stata-syntax" }
+stata-syntax = { version = "0.2.0", path = "../stata-syntax" }

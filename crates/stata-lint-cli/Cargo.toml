@@ -1,6 +1,6 @@
 [package]
 name = "stata-lint-cli"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Command-line tool for linting and formatting Stata do-files."
 license = "MIT"
@@ -10,8 +10,8 @@ readme = false
 [dependencies]
 clap = "4"
 diffy = "0.5"
-stata-fmt = { path = "../stata-fmt", version = "0.1.0" }
-stata-lint = { path = "../stata-lint", version = "0.1.0" }
+stata-fmt = { path = "../stata-fmt", version = "0.2.0" }
+stata-lint = { path = "../stata-lint", version = "0.2.0" }
 tempfile = "3"
 
 [[bin]]

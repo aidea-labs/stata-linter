@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "stata-fmt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "stata-lint",
  "stata-syntax",
@@ -207,14 +207,14 @@ dependencies = [
 
 [[package]]
 name = "stata-lint"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "stata-syntax",
 ]
 
 [[package]]
 name = "stata-lint-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "diffy",
@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "stata-syntax"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "strsim"
