@@ -370,8 +370,7 @@ impl Command {
             .skip_while(|t| t.span.start < name.end)
             .peekable();
         let command = source.get(name.start..name.end)?;
-        if command.len() >= 2
-            && ("twoway".starts_with(command) || "graph".starts_with(command))
+        if matches!(abbreviations::command(command), "twoway" | "graph")
             && let Some(pipe) = last_pipe(source, tail.clone())
         {
             tail.find(|t| t.span.start == pipe.span.end)?;

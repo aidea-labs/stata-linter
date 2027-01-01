@@ -729,6 +729,51 @@ fn skips_protected_ambiguous_and_unbreakable_commands() {
 }
 
 #[test]
+fn plot_wrapping_respects_command_and_subcommand_spellings() {
+    for head in [
+        "sc",
+        "scatter",
+        "tw sc",
+        "tw sca",
+        "tw scat",
+        "tw scatt",
+        "tw scatte",
+        "tw scatter",
+        "two sc",
+        "twoway sc",
+        "gr tw sc",
+        "graph two sc",
+        "graph twow sc",
+        "graph twowa sc",
+        "graph twoway sc",
+    ] {
+        check(
+            &format!("{head}  x z,title(\"Price per mile\")"),
+            &format!("{head} x z, ///\n    title(\"Price per mile\")"),
+            &settings(29),
+        );
+    }
+    for head in [
+        "sca",
+        "scat",
+        "scatt",
+        "scatte",
+        "twow sc",
+        "twowa sc",
+        "gra tw sc",
+        "grap tw sc",
+    ] {
+        let source = format!("{head}  x z,title(\"Price per mile\")");
+        check(&source, &source, &settings(29));
+    }
+    check(
+        "gr twowa (sca x z if x==1,mcolor(red))",
+        "gr twowa (sca x z if x == 1, ///\n        mcolor(red))",
+        &settings(34),
+    );
+}
+
+#[test]
 fn single_plots_keep_the_command_and_variables_together_and_options_intact() {
     for head in [
         "scatter y x",

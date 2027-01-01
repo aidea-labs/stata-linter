@@ -1,7 +1,7 @@
 use std::{ops::Range, string::String, sync::OnceLock};
 
 use stata_syntax::{
-    BraceBlocks, Command, Delimiter, ProgramBlocks, Span, Token, TokenKind::*,
+    BraceBlocks, Command, Delimiter, ProgramBlocks, Span, Token, TokenKind::*, abbreviations,
     lexer::star_comment_continues,
 };
 
@@ -228,11 +228,10 @@ fn standalone_terminator(source: &str, tail: &[Token]) -> bool {
 }
 
 fn is_plot(name: &str) -> bool {
-    matches!(name, "histogram" | "lfit" | "line" | "marginsplot" | "plot")
-        || (name.len() >= 2
-            && ["graph", "scatter", "twoway"]
-                .iter()
-                .any(|full| full.starts_with(name)))
+    matches!(
+        abbreviations::command(name),
+        "graph" | "histogram" | "lfit" | "line" | "marginsplot" | "plot" | "scatter" | "twoway"
+    )
 }
 
 // A leading ')' aligns with its opener. Consume the entire line for the next

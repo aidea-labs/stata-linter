@@ -167,7 +167,6 @@ pub(super) fn offsets(source: &str, tokens: &[Token], command: &Command, name: S
         return offsets;
     }
     let name = abbreviations::command(&source[name.start..name.end]);
-    let abbreviated = |full: &str, min| name.len() >= min && full.starts_with(name);
     if matches!(name, "if" | "while" | "else") {
         if let Some((last, mut condition)) = code.split_last()
             && last.kind == LeftBrace
@@ -179,11 +178,11 @@ pub(super) fn offsets(source: &str, tokens: &[Token], command: &Command, name: S
         }
         return offsets;
     }
-    if abbreviated("twoway", 2) {
+    if name == "twoway" {
         plots(source, &code, &mut offsets);
-    } else if abbreviated("graph", 2)
+    } else if name == "graph"
         && let Some((kind, body)) = code.split_first()
-        && "twoway".starts_with(text(source, *kind))
+        && abbreviations::is_graph_twoway(text(source, *kind))
     {
         plots(source, body, &mut offsets);
     } else if matches!(

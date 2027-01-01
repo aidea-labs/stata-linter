@@ -48,3 +48,28 @@ fn unrelated_names_and_local_programs_do_not_inherit_builtin_rules() {
         assert!(lint_with_style(source).is_empty(), "{source}");
     }
 }
+
+#[test]
+fn standalone_plot_spellings_do_not_leak_into_subcommands_or_scalars() {
+    for name in [
+        "sca", "scat", "scatt", "scatte", "twow", "twowa", "gra", "grap",
+    ] {
+        let source = format!("{name}  x z,nodraw");
+        assert!(lint_with_style(&source).is_empty(), "{source}");
+    }
+    for name in [
+        "sc",
+        "scatter",
+        "tw sca",
+        "two scatte",
+        "gr twow scatt",
+        "graph twowa scat",
+    ] {
+        let source = format!("{name}  x z,nodraw");
+        let codes: Vec<_> = lint_with_style(&source)
+            .into_iter()
+            .map(|f| f.diagnostic.code)
+            .collect();
+        assert_eq!(codes, ["ST016", "ST015"], "{source}");
+    }
+}

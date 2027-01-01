@@ -29,10 +29,28 @@ const CONTIGUOUS: &[(&str, usize)] = &[
 /// full spellings pass through unchanged. Resolve local program names against
 /// the original spelling before applying this lookup.
 pub fn command(name: &str) -> &str {
+    // Standalone graph commands have gaps in their accepted spellings.
+    // In particular, `sca` is a scalar command here.
+    match name {
+        "gr" => return "graph",
+        "sc" => return "scatter",
+        "tw" | "two" => return "twoway",
+        _ => {}
+    }
     for &(full, min) in CONTIGUOUS {
         if name.len() >= min && full.starts_with(name) {
             return full;
         }
     }
     name
+}
+
+/// Match `twoway` after `graph`, where `twow` and `twowa` also work.
+pub fn is_graph_twoway(name: &str) -> bool {
+    name.len() >= 2 && "twoway".starts_with(name)
+}
+
+/// Match `scatter` in a twoway plot specification, including `sca`.
+pub fn is_twoway_scatter(name: &str) -> bool {
+    name.len() >= 2 && "scatter".starts_with(name)
 }

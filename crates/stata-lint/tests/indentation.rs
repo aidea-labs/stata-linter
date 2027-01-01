@@ -336,7 +336,10 @@ if ok {;
 
 #[test]
 fn nested_indentation_is_limited_to_plot_commands() {
+    check_edits("sca x = (1 + ///\n2)", "sca x = (1 + ///\n    2)");
     for command in [
+        "two (sca y x)",
+        "gr twow (scatt y x)",
         "tw (scatter y x)",
         "gr tw (line y x)",
         "scatter y x",

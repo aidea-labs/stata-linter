@@ -47,13 +47,25 @@ fn sample_plot_exposes_only_graph_options() {
 
 #[test]
 fn pipe_separated_plots_keep_their_own_options() {
-    for graph in ["twoway", "graph twoway", "tw"] {
+    for graph in [
+        "twoway",
+        "graph twoway",
+        "tw",
+        "two",
+        "gr twow",
+        "graph twowa",
+    ] {
         let plots = format!("qui {graph} scatter y x, mcolor(red) || lfit y x, lcolor(blue)");
         assert_eq!(options(&plots), None);
         let source = format!("{plots} || ///\n ,title(\"a ||, b\") legend(off)");
         let list = options(&source).unwrap();
         assert_eq!(text(&source, list.span), ",title(\"a ||, b\") legend(off)");
         assert_eq!(items(&source, &list), ["title(\"a ||, b\")", "legend(off)"]);
+    }
+    for name in ["twow", "twowa", "gra", "grap"] {
+        let source = format!("{name} y x, one || other y x, two");
+        let list = options(&source).unwrap();
+        assert_eq!(text(&source, list.span), ", one || other y x, two");
     }
     let source = "mixed y x || id:, reml";
     assert_eq!(items(source, &options(source).unwrap()), ["reml"]);

@@ -27,7 +27,6 @@ fn is_code(source: &str, token: &Token) -> bool {
 // recognized commands, including their supported abbreviations. A longer name
 // such as reghdfe must not inherit the rules for reg.
 fn structured_arguments(name: &str) -> bool {
-    const ABBREVIATIONS: &[(&str, usize)] = &[("graph", 2), ("scatter", 2), ("twoway", 2)];
     const COMMANDS: &[&str] = &[
         "append",
         "args",
@@ -57,6 +56,7 @@ fn structured_arguments(name: &str) -> bool {
         "generate",
         "gettoken",
         "global",
+        "graph",
         "gsort",
         "histogram",
         "import",
@@ -90,7 +90,7 @@ fn structured_arguments(name: &str) -> bool {
         "restore",
         "sample",
         "save",
-        "scalar",
+        "scatter",
         "set",
         "sort",
         "summarize",
@@ -106,6 +106,7 @@ fn structured_arguments(name: &str) -> bool {
         "tostring",
         "tsset",
         "ttest",
+        "twoway",
         "unab",
         "use",
         "version",
@@ -114,9 +115,6 @@ fn structured_arguments(name: &str) -> bool {
         "xtset",
     ];
     COMMANDS.contains(&name)
-        || ABBREVIATIONS
-            .iter()
-            .any(|&(full, min)| name.len() >= min && full.starts_with(name))
 }
 
 pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
@@ -139,6 +137,14 @@ pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
         }
         // A literal list may contain arbitrary text. A named list is code.
         "foreach" => args.nth(1) != Some("of"),
+        // Standalone `sca x y, ...` is not a scatter plot. Require an
+        // assignment or a scalar management subcommand before editing.
+        "scalar" => {
+            !matches!(
+                args.next(),
+                Some("di" | "dir" | "l" | "li" | "lis" | "list" | "drop")
+            ) && !args.any(|arg| arg == "=")
+        }
         s if s.len() >= 3 && "label".starts_with(s) => {
             let Some(subcommand) = args.next() else {
                 return false;
