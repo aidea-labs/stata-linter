@@ -1,4 +1,7 @@
 //! Apply safe whitespace edits and wrap long Stata estimation commands in memory.
+//!
+//! Version 0.2 uses the matching stata-lint and stata-syntax 0.2 libraries.
+//! Public lint types re-exported by this crate must come from the same version.
 
 mod wrap;
 

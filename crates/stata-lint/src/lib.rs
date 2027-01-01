@@ -50,6 +50,9 @@ pub struct Diagnostic<M = &'static str> {
 }
 
 /// A suggested replacement in the original, unmodified UTF-8 source.
+///
+/// In 0.2, this type uses the matching stata-syntax 0.2 Span type.
+/// Callers naming the Span type directly must upgrade that dependency too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextEdit {
     /// Half-open byte range. An empty span indicates an insertion.

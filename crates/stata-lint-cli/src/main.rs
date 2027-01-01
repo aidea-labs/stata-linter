@@ -1,3 +1,5 @@
+//! Command-line entry point for the coordinated 0.2 compatibility release.
+
 mod fmt;
 mod lint;
 
