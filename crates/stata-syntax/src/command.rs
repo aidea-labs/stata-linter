@@ -50,6 +50,10 @@ pub struct CommandPrefix {
     pub span: Span,
 }
 
+/// Command prefix recognized by the Stata command parser.
+///
+/// Since 0.2, the public enum also represents the `simulate` prefix.
+/// Exhaustive matches written for 0.1 must handle `Simulate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrefixKind {
     Quietly,
