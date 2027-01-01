@@ -1,6 +1,6 @@
 [package]
 name = "stata-fmt"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Formatter for Stata source code with whitespace normalization and configurable line wrapping."
 license = "MIT"
@@ -8,5 +8,5 @@ repository = "https://github.com/aidea-labs/stata-linter"
 readme = false
 
 [dependencies]
-stata-lint = { version = "0.1.0", path = "../stata-lint" }
-stata-syntax = { version = "0.1.0", path = "../stata-syntax" }
+stata-lint = { version = "0.2.0", path = "../stata-lint" }
+stata-syntax = { version = "0.2.0", path = "../stata-syntax" }
