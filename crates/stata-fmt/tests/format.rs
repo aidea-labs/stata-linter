@@ -214,3 +214,29 @@ fn simulate_saving_preserves_literal_filenames_and_formats_the_inner_command() {
         "simulate avg=r(mean), reps(2) saving(\"file  name.dta\", replace): summarize x",
     );
 }
+
+#[test]
+fn simulate_macro_defined_options_are_preserved_without_freezing_inner_command() {
+    let mut options = stata_fmt::LintOptions::default();
+    options.line_length = stata_fmt::LineLength::new(200).unwrap();
+    for header in [
+        "simulate avg=r(mean) `opts' saving(file  name.dta, replace):",
+        "simulate avg=r(mean) `opts' sa(file  name.dta, replace):",
+        "simulate avg=r(mean), reps(2) `opt'(file  name.dta, replace):",
+        "simulate avg=r(mean), reps(2) ${opt}(file  name.dta, replace):",
+        "simulate `macval(stats)', reps(2) saving(file  name.dta, replace):",
+        "simulate avg=r(mean), reps(`c(k)') saving(file  name.dta, replace):",
+    ] {
+        for end in ["", ";"] {
+            let begin = if end == ";" { "#delimit ;\n" } else { "" };
+            let source = format!("{begin}{header} summarize   x,detail{end}");
+            let expected = format!("{begin}{header} summarize x, detail{end}");
+            let output = stata_fmt::format_with_options(&source, &options).unwrap();
+            assert_eq!(output, expected);
+            assert_eq!(
+                stata_fmt::format_with_options(&output, &options).unwrap(),
+                output
+            );
+        }
+    }
+}

@@ -34,6 +34,21 @@ pub(super) fn raw_arguments(
         .collect()
 }
 
+// Macro expansion can supply the option separator, option name, or even
+// a filename. Do not guess the expanded header. This is deliberately
+// conservative, including macro-like characters inside string literals.
+fn dynamic_header(source: &str, span: stata_syntax::Span) -> bool {
+    source[span.start..span.end].contains(['`', '$'])
+}
+
+pub(super) fn dynamic_simulate_end(source: &str, head: &CommandHead) -> Option<usize> {
+    head.prefixes
+        .iter()
+        .filter(|p| p.kind == PrefixKind::Simulate && dynamic_header(source, p.span))
+        .map(|p| p.span.end)
+        .max()
+}
+
 // In simulate's saving() option the unquoted filename is literal text:
 // changing whitespace can select a different file. Keep the entire argument
 // verbatim, including suboptions, without disabling edits to the inner command.
@@ -48,6 +63,10 @@ fn simulation_files(
         .iter()
         .filter(|p| p.kind == PrefixKind::Simulate)
     {
+        if dynamic_header(source, prefix.span) {
+            ranges.push(prefix.name.end..=prefix.span.end - 1);
+            continue;
+        }
         let mut depth = 0usize;
         let mut options = false;
         let mut saving = false;
@@ -136,10 +155,14 @@ pub(super) fn retain_safe_edits(
             continue;
         }
         let literal = command.macro_text(source, tokens);
+        let dynamic_end = dynamic_simulate_end(source, &head);
         let mut text_option = false;
         let mut depth = 0usize;
         let mut start = None;
         for token in code {
+            if dynamic_end.is_some_and(|end| token.span.start < end) {
+                continue;
+            }
             // A colon outside a parsed prefix can introduce another command,
             // as in "version 18: local msg a,b".
             if literal.is_some_and(|span| token.span.start >= span.start)

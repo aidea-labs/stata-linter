@@ -191,8 +191,12 @@ pub(super) fn check(
         } else {
             Vec::new()
         };
+        let dynamic_end = crate::protected::dynamic_simulate_end(source, &head);
         let mut visible = code.iter().filter(|t| t.kind != Whitespace).peekable();
         while let Some(left) = visible.next() {
+            if dynamic_end.is_some_and(|end| left.span.start < end) {
+                continue;
+            }
             if literal.is_some_and(|text| left.span.start >= text.start)
                 || matches!(left.kind, UnterminatedLocalMacro | UnterminatedGlobalMacro)
                 || (left.kind == Other && source[left.span.start..].starts_with('`'))

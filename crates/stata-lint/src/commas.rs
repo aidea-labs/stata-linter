@@ -122,6 +122,9 @@ pub(super) fn check(
         // A bare // is only a Stata comment after whitespace. Adding a space
         // before it could change which lines belong to this command.
         let literal = command.macro_text(source, tokens);
+        let start = crate::protected::dynamic_simulate_end(source, &head)
+            .map_or(0, |end| code.partition_point(|t| t.span.start < end));
+        let code = &code[start..];
         let end = code.iter().position(|t| {
             literal.is_some_and(|text| t.span.start >= text.start)
                 || matches!(t.kind, UnterminatedLocalMacro | UnterminatedGlobalMacro)
