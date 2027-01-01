@@ -116,3 +116,38 @@ fn semicolon_boundaries_and_unverified_abbreviations_are_preserved() {
         ]
     );
 }
+
+#[test]
+fn recognizes_complete_computed_macro_fragments_without_expanding_them() {
+    for header in [
+        "simulate `macval(stats)', reps(2):",
+        "simulate avg=r(mean), reps(`c(k)'):",
+        "simulate `stats`=1+1'', reps(2):",
+        "simulate `stats`c(k)'', reps(2):",
+        "simulate `stats$index', reps(2):",
+        "simulate avg=r(mean), reps(`++i'):",
+        "simulate avg=r(mean), reps(`i++'):",
+    ] {
+        let source = format!("{header} summarize x");
+        let tokens = lex(&source);
+        let commands = commands_from_tokens(&tokens);
+        let head = commands[0]
+            .head(&source, &tokens)
+            .unwrap_or_else(|| panic!("{source}"));
+        assert_eq!(text(&source, head.name), "summarize");
+        assert_eq!(text(&source, head.prefixes[0].span), header);
+    }
+    for source in [
+        "simulate `macval(stats), reps(2): summarize x",
+        "simulate avg=r(mean), reps(`c(k)): summarize x",
+        "simulate `stats`=1+1', reps(2): summarize x",
+    ] {
+        let tokens = lex(source);
+        assert!(
+            commands_from_tokens(&tokens)[0]
+                .head(source, &tokens)
+                .is_none(),
+            "{source}"
+        );
+    }
+}

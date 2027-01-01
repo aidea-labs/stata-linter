@@ -560,12 +560,38 @@ fn simulate_prefix_end(source: &str, code: &mut impl Iterator<Item = Token>) -> 
     for token in code {
         if matches!(
             token.kind,
-            Semicolon | UnterminatedString | UnterminatedLocalMacro | UnterminatedGlobalMacro
+            Semicolon | UnterminatedString | UnterminatedGlobalMacro
         ) {
             return None;
         }
         let text = source.get(token.span.start..token.span.end)?;
-        if text == "`" && source[token.span.end..].starts_with([':', '=']) {
+        let rest = source.get(token.span.end..)?;
+        // The lexer deliberately stops at computed-name fragments. Only
+        // resume a fragment at a recognized continuation, and require every
+        // opened reference to close before considering a prefix separator.
+        if token.kind == UnterminatedLocalMacro {
+            let function = text
+                .rsplit_once('`')
+                .is_some_and(|(_, name)| matches!(name, "macval" | "r" | "e" | "s" | "c"));
+            if !((function && rest.starts_with('('))
+                || rest.starts_with('$')
+                || ["`=", "`:", "`++", "`--", "++'", "--'"]
+                    .iter()
+                    .any(|prefix| rest.starts_with(prefix)))
+            {
+                return None;
+            }
+            let opened = text.bytes().filter(|&b| b == b'`').count();
+            let closed = text.bytes().filter(|&b| b == b'\'').count();
+            expansions += opened.checked_sub(closed)?;
+            has_header = true;
+            continue;
+        }
+        if text == "`"
+            && [":", "=", "++", "--"]
+                .iter()
+                .any(|prefix| rest.starts_with(prefix))
+        {
             expansions += 1;
             has_header = true;
             continue;

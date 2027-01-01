@@ -1,6 +1,8 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, ops::RangeInclusive};
 
-use stata_syntax::{Command, Delimiter, ProgramBlocks, Token, TokenKind::*};
+use stata_syntax::{
+    Command, CommandHead, Delimiter, PrefixKind, ProgramBlocks, Token, TokenKind::*,
+};
 
 use crate::{Finding, inline_spacing};
 
@@ -30,6 +32,60 @@ pub(super) fn raw_arguments(
             })
         })
         .collect()
+}
+
+// In simulate's saving() option the unquoted filename is literal text:
+// changing whitespace can select a different file. Keep the entire argument
+// verbatim, including suboptions, without disabling edits to the inner command.
+fn simulation_files(
+    source: &str,
+    code: &[Token],
+    head: &CommandHead,
+    ranges: &mut Vec<RangeInclusive<usize>>,
+) {
+    for prefix in head
+        .prefixes
+        .iter()
+        .filter(|p| p.kind == PrefixKind::Simulate)
+    {
+        let mut depth = 0usize;
+        let mut options = false;
+        let mut saving = false;
+        let mut start = None;
+        for token in code
+            .iter()
+            .filter(|t| t.span.start >= prefix.name.end && t.span.end <= prefix.span.end)
+        {
+            match token.kind {
+                Comma if depth == 0 => {
+                    options = true;
+                    saving = false;
+                }
+                Word if depth == 0 => {
+                    let word = &source[token.span.start..token.span.end];
+                    saving = options && word.len() >= 2 && "saving".starts_with(word);
+                }
+                LeftParen | LeftBracket | LeftBrace => {
+                    if depth == 0 && saving && token.kind == LeftParen {
+                        start = Some(token.span.end);
+                    }
+                    depth += 1;
+                    saving = false;
+                }
+                RightParen | RightBracket | RightBrace => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0
+                        && let Some(start) = start.take()
+                    {
+                        ranges.push(start..=token.span.start);
+                    }
+                    saving = false;
+                }
+                Whitespace | BlockComment | Newline | ContinuationComment => {}
+                _ => saving = false,
+            }
+        }
+    }
 }
 
 // Whitespace in unquoted text can be data, even across lines. Share the same
@@ -74,6 +130,7 @@ pub(super) fn retain_safe_edits(
             }
             continue;
         };
+        simulation_files(source, code, &head, &mut ranges);
         if raw {
             ranges.push(head.name.end..=end);
             continue;
@@ -122,9 +179,21 @@ pub(super) fn retain_safe_edits(
             ranges.push(start..=end);
         }
     }
+    // Prefix-specific ranges can overlap other raw-text exclusions.
+    ranges.sort_unstable_by_key(|r| *r.start());
+    let mut merged: Vec<RangeInclusive<usize>> = Vec::new();
+    for range in ranges {
+        if let Some(last) = merged.last_mut()
+            && range.start() <= last.end()
+        {
+            *last = *last.start()..=(*last.end()).max(*range.end());
+        } else {
+            merged.push(range);
+        }
+    }
     findings.retain(|f| {
         let offset = f.diagnostic.offset;
-        let index = ranges.partition_point(|r| *r.end() < offset);
-        !ranges.get(index).is_some_and(|r| r.contains(&offset))
+        let index = merged.partition_point(|r| *r.end() < offset);
+        !merged.get(index).is_some_and(|r| r.contains(&offset))
     });
 }
