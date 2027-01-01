@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Span, Token, TokenKind, lex, token::DelimiterState};
+use crate::{Span, Token, TokenKind, abbreviations, lex, token::DelimiterState};
 
 /// A logical command from its first through its last code token.
 /// Both ranges are half-open and retain any intervening comments and whitespace.
@@ -65,7 +65,8 @@ impl PrefixKind {
     pub(crate) fn from_word(word: &str) -> Option<Self> {
         match word {
             "by" => Some(Self::By),
-            "simulate" => Some(Self::Simulate),
+            // Stata accepts this exact alias but rejects simula and simulat.
+            "simul" | "simulate" => Some(Self::Simulate),
             _ if word.len() >= 3 && "bysort".starts_with(word) => Some(Self::Bysort),
             _ if word.len() >= 3 && "quietly".starts_with(word) => Some(Self::Quietly),
             _ if word.len() >= 3 && "capture".starts_with(word) => Some(Self::Capture),
@@ -94,6 +95,17 @@ impl Command {
     /// Directives, block delimiters, incomplete prefixes and macro-generated
     /// names have no statically identifiable command name.
     pub fn head(&self, source: &str, tokens: &[Token]) -> Option<CommandHead> {
+        self.head_with_programs(source, tokens, |_| false)
+    }
+
+    /// Like [`Self::head`], but stop at a known program name before consuming
+    /// it as a prefix. The predicate receives literal, unexpanded spellings.
+    pub fn head_with_programs(
+        &self,
+        source: &str,
+        tokens: &[Token],
+        is_program: impl Fn(&str) -> bool,
+    ) -> Option<CommandHead> {
         let mut code = self.code(tokens)?.peekable();
         let mut prefixes = Vec::new();
         loop {
@@ -119,7 +131,11 @@ impl Command {
             {
                 return None;
             }
-            let Some(kind) = PrefixKind::from_word(source.get(name.start..name.end)?) else {
+            let word = source.get(name.start..name.end)?;
+            if is_program(word) {
+                return Some(CommandHead { name, prefixes });
+            }
+            let Some(kind) = PrefixKind::from_word(word) else {
                 return Some(CommandHead { name, prefixes });
             };
             let end = match kind {
@@ -369,8 +385,7 @@ impl Command {
             .skip_while(|t| t.span.start < name.end)
             .peekable();
         let command = source.get(name.start..name.end)?;
-        if command.len() >= 2
-            && ("twoway".starts_with(command) || "graph".starts_with(command))
+        if matches!(abbreviations::command(command), "twoway" | "graph")
             && let Some(pipe) = last_pipe(source, tail.clone())
         {
             tail.find(|t| t.span.start == pipe.span.end)?;
@@ -413,12 +428,14 @@ impl Command {
 }
 
 fn accepts_sample_qualifiers(command: &str) -> bool {
-    !(matches!(command, "if" | "else" | "while" | "foreach" | "forvalues")
-        || is_macro_definition(command))
+    !matches!(
+        abbreviations::command(command),
+        "if" | "else" | "while" | "for" | "foreach" | "forvalues" | "local" | "global"
+    )
 }
 
 pub(crate) fn is_macro_definition(command: &str) -> bool {
-    command.len() >= 3 && ("local".starts_with(command) || "global".starts_with(command))
+    matches!(abbreviations::command(command), "local" | "global")
 }
 
 fn follows_assignment(source: &str, previous: Option<Token>) -> bool {

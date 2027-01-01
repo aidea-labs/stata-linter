@@ -1,21 +1,12 @@
 use super::Layout;
 use stata_lint::WrapMode;
-use stata_syntax::{Span, Token, TokenKind::*};
-
-fn twoway(name: &str) -> bool {
-    name.len() >= 2 && "twoway".starts_with(name)
-}
-
-fn graph(name: &str) -> bool {
-    name.len() >= 2 && "graph".starts_with(name)
-}
-
-fn single_plot(name: &str) -> bool {
-    name == "line" || (name.len() >= 2 && "scatter".starts_with(name))
-}
+use stata_syntax::{Span, Token, TokenKind::*, abbreviations};
 
 pub(super) fn is_candidate(name: &str) -> bool {
-    twoway(name) || graph(name) || single_plot(name) || name == "marginsplot"
+    matches!(
+        name,
+        "twoway" | "graph" | "line" | "scatter" | "marginsplot"
+    )
 }
 
 #[derive(Default)]
@@ -77,7 +68,8 @@ fn inner_options(mut rest: &[Token], parts: &mut Vec<Span>) -> Option<()> {
 // expression such as if inlist(group, 1, 2) do not start the option list.
 fn single_body(source: &str, name: Span, rest: &mut &[Token]) -> Option<()> {
     let first = rest.first()?;
-    if !single_plot(&source[name.start..name.end])
+    let plot = &source[name.start..name.end];
+    if !(plot == "line" || abbreviations::is_twoway_scatter(plot))
         || first.span.start == name.end
         || !matches!(first.kind, Word | LocalMacro | GlobalMacro)
     {
@@ -126,9 +118,10 @@ pub(super) fn parts(
         .filter(|t| t.span.start >= head.end && t.kind != Whitespace)
         .collect();
     let mut rest = body.as_slice();
-    let name = if graph(text(head)) {
+    let command = abbreviations::command(text(head));
+    let name = if command == "graph" {
         rest.split_off_first()
-            .filter(|t| t.kind == Word && twoway(text(t.span)))?
+            .filter(|t| t.kind == Word && abbreviations::is_graph_twoway(text(t.span)))?
             .span
     } else {
         head
@@ -144,9 +137,10 @@ pub(super) fn parts(
         ends: vec![1],
         inner_end: 0,
     };
-    let grouped = twoway(text(name)) && rest.first()?.kind == LeftParen;
-    if !grouped && text(name) != "marginsplot" {
-        let plot = if twoway(text(name)) {
+    let twoway = matches!(command, "graph" | "twoway");
+    let grouped = twoway && rest.first()?.kind == LeftParen;
+    if !grouped && command != "marginsplot" {
+        let plot = if twoway {
             rest.split_off_first().filter(|t| t.kind == Word)?.span
         } else {
             name

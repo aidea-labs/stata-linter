@@ -6,6 +6,12 @@ use stata_syntax::{
 
 use crate::{Finding, inline_spacing};
 
+pub(super) struct RawArguments {
+    // Retain the actual prefix chain, stopping at the program that owns `0'.
+    head: CommandHead,
+    pub local_program: bool,
+}
+
 // Classify once per logical command so both advice and edits respect raw
 // arguments. A locally defined program can shadow a standard abbreviation.
 pub(super) fn raw_arguments(
@@ -13,7 +19,7 @@ pub(super) fn raw_arguments(
     tokens: &[Token],
     commands: &[Command],
     programs: &ProgramBlocks,
-) -> Vec<bool> {
+) -> Vec<Option<RawArguments>> {
     let defined: HashSet<_> = programs
         .blocks
         .iter()
@@ -22,13 +28,17 @@ pub(super) fn raw_arguments(
     commands
         .iter()
         .map(|command| {
-            command.head(source, tokens).is_some_and(|head| {
-                defined.contains(&source[head.name.start..head.name.end])
-                    || inline_spacing::has_free_text(
-                        source,
-                        head.name,
-                        &tokens[command.token_range.clone()],
-                    )
+            let head = command.head_with_programs(source, tokens, |word| defined.contains(word))?;
+            let local_program = defined.contains(&source[head.name.start..head.name.end]);
+            (local_program
+                || inline_spacing::has_free_text(
+                    source,
+                    head.name,
+                    &tokens[command.token_range.clone()],
+                ))
+            .then_some(RawArguments {
+                head,
+                local_program,
             })
         })
         .collect()
@@ -113,7 +123,7 @@ pub(super) fn retain_safe_edits(
     source: &str,
     tokens: &[Token],
     commands: &[Command],
-    raw_arguments: &[bool],
+    raw_arguments: &[Option<RawArguments>],
     findings: &mut Vec<Finding>,
 ) {
     if findings.is_empty() {
@@ -121,7 +131,7 @@ pub(super) fn retain_safe_edits(
     }
     let mut ranges = Vec::new();
     let mut mode = Delimiter::Newline;
-    for (command, &raw) in commands.iter().zip(raw_arguments) {
+    for (command, raw) in commands.iter().zip(raw_arguments) {
         let code = &tokens[command.token_range.clone()];
         if let Delimit(delimiter) = code[0].kind {
             mode = delimiter;
@@ -139,6 +149,13 @@ pub(super) fn retain_safe_edits(
                 .last()
                 .map_or(last.span.end, |t| t.span.end)
         };
+        // Protect only genuine outer simulation filenames before the raw tail.
+        // The tail itself need not form a valid prefix or inner command.
+        if let Some(raw) = raw {
+            simulation_files(source, code, &raw.head, &mut ranges);
+            ranges.push(raw.head.name.end..=end);
+            continue;
+        }
         let Some(head) = command.head(source, tokens) else {
             // A computed command name can introduce a macro definition.
             if code
@@ -150,10 +167,6 @@ pub(super) fn retain_safe_edits(
             continue;
         };
         simulation_files(source, code, &head, &mut ranges);
-        if raw {
-            ranges.push(head.name.end..=end);
-            continue;
-        }
         let literal = command.macro_text(source, tokens);
         let dynamic_end = dynamic_simulate_end(source, &head);
         let mut text_option = false;

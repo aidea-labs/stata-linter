@@ -68,6 +68,9 @@ fn loops_strings_comments_and_nested_keywords_do_not_select_observations() {
     for source in [
         "foreach i in 1",
         "cap foreach i in 1 2 3 {",
+        "forv i in 1",
+        "forval i in 1",
+        "for num 1 2: list x in 1",
         "local subset in 1/2",
         "glo subset in -1",
         "if ok list x in 1",

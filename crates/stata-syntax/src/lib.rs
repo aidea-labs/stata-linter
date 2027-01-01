@@ -1,3 +1,4 @@
+pub mod abbreviations;
 pub mod block;
 pub mod command;
 pub mod lexer;

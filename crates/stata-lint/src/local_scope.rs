@@ -4,7 +4,8 @@ use std::{
 };
 
 use stata_syntax::{
-    Command, ProgramBlock, ProgramBlocks, Token, TokenKind::*, global_macros, local_macros,
+    Command, ProgramBlock, ProgramBlocks, Token, TokenKind::*, abbreviations, global_macros,
+    local_macros,
 };
 
 use crate::{Diagnostic, Severity};
@@ -90,7 +91,7 @@ fn definitions(source: &str, tokens: &[Token], command: &Command, mut define: im
     let Some(head) = command.head(source, tokens) else {
         return;
     };
-    let name = &source[head.name.start..head.name.end];
+    let name = abbreviations::command(&source[head.name.start..head.name.end]);
     let mut args = tokens[command.token_range.clone()]
         .iter()
         .copied()
@@ -107,7 +108,7 @@ fn definitions(source: &str, tokens: &[Token], command: &Command, mut define: im
                 )
         });
     match name {
-        "loc" | "loca" | "local" | "marksample" | "unab" | "fvunab" | "tsunab" => {
+        "local" | "marksample" | "unab" | "fvunab" | "tsunab" => {
             if let Some(name) = args.next().and_then(|t| literal(source, t)) {
                 define(name);
             }
@@ -120,14 +121,19 @@ fn definitions(source: &str, tokens: &[Token], command: &Command, mut define: im
             }
         }
         "syntax" => syntax_names(source, &args.collect::<Vec<_>>(), define),
-        s if s.len() >= 4 && ("foreach".starts_with(s) || "forvalues".starts_with(s)) => {
+        "foreach" | "forvalues" => {
             if let Some(variable) = args.next().and_then(|t| literal(source, t))
-                && args
-                    .next()
-                    .is_some_and(|t| matches!(text(source, t), "in" | "of" | "="))
+                && let Some(separator) = args.next()
                 && args.next_back().is_some_and(|t| t.kind == LeftBrace)
             {
-                define(variable);
+                match (name, text(source, separator)) {
+                    // An empty literal list is valid, but "of" needs a list type.
+                    ("foreach", "in") => define(variable),
+                    ("foreach", "of") | ("forvalues", "=") if args.next().is_some() => {
+                        define(variable)
+                    }
+                    _ => {}
+                }
             }
         }
         "levelsof" => {
@@ -180,6 +186,7 @@ pub(super) fn check(
     tokens: &[Token],
     commands: &[Command],
     programs: &ProgramBlocks,
+    raw_arguments: &[Option<crate::protected::RawArguments>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if !source.contains('`') {
@@ -210,6 +217,14 @@ pub(super) fn check(
             {
                 unresolved.push((offset, name, scope));
             }
+        }
+        // Macros still expand in a program call, but its literal arguments
+        // cannot declare locals in the caller's scope.
+        if raw_arguments[index]
+            .as_ref()
+            .is_some_and(|raw| raw.local_program)
+        {
+            continue;
         }
         definitions(source, tokens, command, |name| {
             defined.entry(name.to_owned()).or_default().insert(scope);

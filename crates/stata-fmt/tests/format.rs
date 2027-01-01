@@ -196,7 +196,55 @@ fn structural_errors_return_original_diagnostics_without_partial_output() {
 }
 
 #[test]
+fn formats_short_commands_without_expanding_their_names() {
+    for (source, expected) in [
+        ("g y=runiform()", "g y = runiform()"),
+        ("cap ge  y=x+1", "cap ge y = x + 1"),
+        ("cou if x>2", "cou if x > 2"),
+        ("as runiform()<1", "as runiform() < 1"),
+        ("sca foo=runiform()", "sca foo = runiform()"),
+        ("mat  M=(runiform())", "mat M=(runiform())"),
+        ("ta x,missing", "ta x, missing"),
+        ("cor x z,means", "cor x z, means"),
+    ] {
+        check(source, expected);
+    }
+}
+
+#[test]
+fn locally_defined_simul_preserves_the_literal_argument_string() {
+    let source = r#"clear all
+program define simul
+    assert `"`0'"' == "value,  reps(2): display  1+2"
+end
+simul value,  reps(2): display  1+2
+display "PASS"
+"#;
+    check(source, source);
+    check(
+        "prog def simul\nend\n#d ;\nqui simul value,  reps(2):\n  display  1+2   ; sum  x,detail;\n#d cr",
+        "prog def simul\nend\n#d ;\nqui simul value,  reps(2):\n  display  1+2   ; sum x, detail;\n#d cr",
+    );
+    check(
+        "program simul\nend\nsimulate,  reps(2): sum  x,detail\nsimul raw,  args: di  1+2",
+        "program simul\nend\nsimulate, reps(2): sum x, detail\nsimul raw,  args: di  1+2",
+    );
+    check(
+        "program define g\nend\nsimul,  reps(2) sa(file  name,replace): g  x=1+2",
+        "program define g\nend\nsimul, reps(2) sa(file  name,replace): g  x=1+2",
+    );
+    check(
+        "program rawargs, rclass\nend\nsimul check=r(ok),reps(2): rawargs a,  b: display  1+2",
+        "program rawargs, rclass\nend\nsimul check=r(ok), reps(2): rawargs a,  b: display  1+2",
+    );
+}
+
+#[test]
 fn simulate_saving_preserves_literal_filenames_and_formats_the_inner_command() {
+    check(
+        "simul avg=r(mean),reps(2) sa(file  name.dta,replace): sum   x,detail",
+        "simul avg=r(mean), reps(2) sa(file  name.dta,replace): sum x, detail",
+    );
     for option in ["saving", "sa", "sav", "savi", "savin"] {
         for end in ["", ";"] {
             let begin = if end == ";" { "#delimit ;\n" } else { "" };
@@ -220,6 +268,7 @@ fn simulate_macro_defined_options_are_preserved_without_freezing_inner_command()
     let mut options = stata_fmt::LintOptions::default();
     options.line_length = stata_fmt::LineLength::new(200).unwrap();
     for header in [
+        "simul avg=r(mean),reps(2) `opt'(file  name.dta,replace):",
         "simulate avg=r(mean) `opts' saving(file  name.dta, replace):",
         "simulate avg=r(mean) `opts' sa(file  name.dta, replace):",
         "simulate avg=r(mean), reps(2) `opt'(file  name.dta, replace):",

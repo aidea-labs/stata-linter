@@ -1,4 +1,4 @@
-use stata_syntax::{Command, Delimiter, Span, Token, TokenKind::*};
+use stata_syntax::{Command, Delimiter, Span, Token, TokenKind::*, abbreviations};
 
 use crate::{Diagnostic, Finding, Severity, TextEdit, is_display_warning, operator_spacing};
 
@@ -27,26 +27,6 @@ fn is_code(source: &str, token: &Token) -> bool {
 // recognized commands, including their supported abbreviations. A longer name
 // such as reghdfe must not inherit the rules for reg.
 fn structured_arguments(name: &str) -> bool {
-    const ABBREVIATIONS: &[(&str, usize)] = &[
-        ("describe", 1),
-        ("display", 2),
-        ("format", 3),
-        ("forvalues", 4),
-        ("generate", 1),
-        ("global", 3),
-        ("graph", 2),
-        ("input", 3),
-        ("list", 1),
-        ("local", 3),
-        ("matrix", 3),
-        ("program", 2),
-        ("regress", 3),
-        ("rename", 3),
-        ("scatter", 2),
-        ("summarize", 2),
-        ("tabulate", 3),
-        ("twoway", 2),
-    ];
     const COMMANDS: &[&str] = &[
         "append",
         "args",
@@ -60,7 +40,9 @@ fn structured_arguments(name: &str) -> bool {
         "correlate",
         "count",
         "decode",
+        "describe",
         "destring",
+        "display",
         "drop",
         "duplicates",
         "egen",
@@ -69,20 +51,29 @@ fn structured_arguments(name: &str) -> bool {
         "estimates",
         "exit",
         "export",
+        "format",
+        "forvalues",
+        "generate",
         "gettoken",
+        "global",
+        "graph",
         "gsort",
         "histogram",
         "import",
+        "input",
         "isid",
         "ivregress",
         "keep",
         "levelsof",
         "lfit",
         "line",
+        "list",
+        "local",
         "logit",
         "margins",
         "marginsplot",
         "marksample",
+        "matrix",
         "merge",
         "mixed",
         "order",
@@ -90,19 +81,24 @@ fn structured_arguments(name: &str) -> bool {
         "predict",
         "preserve",
         "probit",
+        "program",
         "recode",
+        "regress",
+        "rename",
         "replace",
         "reshape",
         "restore",
         "sample",
         "save",
-        "scalar",
+        "scatter",
         "set",
         "sort",
+        "summarize",
         "syntax",
         "sysuse",
         "table",
         "tabstat",
+        "tabulate",
         "tempfile",
         "tempname",
         "tempvar",
@@ -110,6 +106,7 @@ fn structured_arguments(name: &str) -> bool {
         "tostring",
         "tsset",
         "ttest",
+        "twoway",
         "unab",
         "use",
         "version",
@@ -118,9 +115,6 @@ fn structured_arguments(name: &str) -> bool {
         "xtset",
     ];
     COMMANDS.contains(&name)
-        || ABBREVIATIONS
-            .iter()
-            .any(|&(full, min)| name.len() >= min && full.starts_with(name))
 }
 
 pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
@@ -128,7 +122,7 @@ pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
         .iter()
         .filter(|t| t.span.start >= name.end && is_code(source, t))
         .map(|t| &source[t.span.start..t.span.end]);
-    match &source[name.start..name.end] {
+    match abbreviations::command(&source[name.start..name.end]) {
         // A one-line conditional can run an arbitrary command.
         "if" | "else" | "while" => code
             .iter()
@@ -142,7 +136,15 @@ pub(super) fn has_free_text(source: &str, name: Span, code: &[Token]) -> bool {
             args.next().is_some_and(|s| "local".starts_with(s))
         }
         // A literal list may contain arbitrary text. A named list is code.
-        s if s.len() >= 4 && "foreach".starts_with(s) => args.nth(1) != Some("of"),
+        "foreach" => args.nth(1) != Some("of"),
+        // Standalone `sca x y, ...` is not a scatter plot. Require an
+        // assignment or a scalar management subcommand before editing.
+        "scalar" => {
+            !matches!(
+                args.next(),
+                Some("di" | "dir" | "l" | "li" | "lis" | "list" | "drop")
+            ) && !args.any(|arg| arg == "=")
+        }
         s if s.len() >= 3 && "label".starts_with(s) => {
             let Some(subcommand) = args.next() else {
                 return false;
@@ -163,11 +165,11 @@ pub(super) fn check(
     source: &str,
     tokens: &[Token],
     commands: &[Command],
-    raw_arguments: &[bool],
+    raw_arguments: &[Option<crate::protected::RawArguments>],
     findings: &mut Vec<Finding>,
 ) {
     let mut mode = Delimiter::Newline;
-    for (command, &raw) in commands.iter().zip(raw_arguments) {
+    for (command, raw) in commands.iter().zip(raw_arguments) {
         let code = &tokens[command.token_range.clone()];
         if let Delimit(delimiter) = code[0].kind {
             mode = delimiter;
@@ -178,7 +180,7 @@ pub(super) fn check(
         };
         if (mode == Delimiter::Semicolon && code.last().unwrap().kind != Semicolon)
             || code.iter().any(|t| t.kind.is_mata() || t.kind.is_python())
-            || raw
+            || raw.is_some()
         {
             continue;
         }

@@ -19,8 +19,8 @@ use std::{borrow::Cow, fmt};
 pub use indentation::IndentWidth;
 pub use options::{LineLength, LintOptions, UnknownRule, WrapMode};
 use stata_syntax::{
-    Command, Span, Token, TokenKind, brace_blocks_from_commands, commands_from_tokens,
-    lexer::lex_with_delimiter_recovery, program_blocks_from_commands,
+    Command, Span, Token, TokenKind, abbreviations, brace_blocks_from_commands,
+    commands_from_tokens, lexer::lex_with_delimiter_recovery, program_blocks_from_commands,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,8 +67,7 @@ fn is_display_warning(source: &str, name: Span, token: &Token) -> bool {
     let name = &source[name.start..name.end];
     token.kind == TokenKind::UnterminatedString
         && source[token.span.start..].starts_with('"')
-        && name.len() >= 2
-        && "display".starts_with(name)
+        && abbreviations::command(name) == "display"
 }
 
 fn string_severity(source: &str, tokens: &[Token], commands: &[Command], index: usize) -> Severity {
@@ -173,7 +172,14 @@ fn check(source: &str, styles: Option<(&LintOptions, &mut Vec<Finding>)>) -> Vec
     let programs = program_blocks_from_commands(source, &tokens, &commands);
     if let Some((options, styles)) = styles {
         let raw_arguments = protected::raw_arguments(source, &tokens, &commands, &programs);
-        local_scope::check(source, &tokens, &commands, &programs, &mut diagnostics);
+        local_scope::check(
+            source,
+            &tokens,
+            &commands,
+            &programs,
+            &raw_arguments,
+            &mut diagnostics,
+        );
         missing_filter::check(source, &tokens, &commands, &raw_arguments, &mut diagnostics);
         random_seed::check(
             source,

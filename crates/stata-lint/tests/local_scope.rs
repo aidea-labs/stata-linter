@@ -77,7 +77,7 @@ fn local_bindings_shadow_names_in_other_programs_and_survive_braces() {
         ("syntax newvarname", "varlist typlist"),
         ("syntax name(name=model)", "model"),
         (
-            "fore x in 1 2 {\n    forval i = 1/3 {\n        di `x' `i'\n    }\n}",
+            "foreach x in 1 2 {\n    forval i = 1/3 {\n        di `x' `i'\n    }\n}",
             "x i",
         ),
     ] {
@@ -88,6 +88,38 @@ fn local_bindings_shadow_names_in_other_programs_and_survive_braces() {
             .join(" ");
         let source = format!("args {names}\nprogram test\n{body}\ndi {refs}\nend\ndi {refs}");
         assert!(warnings(&source).is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn only_matching_loop_headers_define_a_local() {
+    let check = |header: &str, defines: bool| {
+        let source = format!("cap {header} {{\n    di `i'\n}}\nlocal i later");
+        let expected: Vec<_> = (!defines)
+            .then(|| source.find("`i'").unwrap())
+            .into_iter()
+            .collect();
+        assert_eq!(warnings(&source), expected, "{header}");
+    };
+    check("foreach i in 1 2", true);
+    check("foreach i of numlist 1 2", true);
+    for name in [
+        "forv",
+        "forva",
+        "forval",
+        "forvalu",
+        "forvalue",
+        "forvalues",
+    ] {
+        check(&format!("{name} i = 1/2"), true);
+        check(&format!("{name} i in 1 2"), false);
+        check(&format!("{name} i of numlist 1 2"), false);
+    }
+    for name in ["for", "fore", "forea", "foreac", "foreach2"] {
+        check(&format!("{name} i in 1 2"), false);
+    }
+    for header in ["for i = 1/2", "foreach i = 1/2", "forv i =", "foreach i of"] {
+        check(header, false);
     }
 }
 

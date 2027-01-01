@@ -487,6 +487,41 @@ fn filters_break_only_after_outer_logical_operators() {
 }
 
 #[test]
+fn wrapping_stops_at_a_program_even_when_its_name_looks_like_a_prefix() {
+    let tail = "sum price mpg displacement weight length turn trunk gear_ratio";
+    let mut options = settings(48);
+    for mode in [WrapMode::Compact, WrapMode::Structural] {
+        options.wrap = mode;
+        let builtin = format!("simul, reps(2): {tail}");
+        let wrapped = format_with_options(&builtin, &options).unwrap();
+        assert!(wrapped.contains("///"), "{wrapped}");
+        for call in [
+            builtin,
+            format!("qui simul, reps(2): {tail}"),
+            format!("simulate, reps(2): simul, reps(2): {tail}"),
+            format!("simul x: qui /// keep\n    {tail}"),
+            format!("#d ;\nsimul, reps(2): {tail};\n#d cr"),
+            "simul value: tw sc x z, title(\"First title\") legend(off) name(p, replace)".into(),
+        ] {
+            let source = format!("program define simul\nend\n{call}");
+            check(&source, &source, &options);
+        }
+    }
+}
+
+#[test]
+fn abbreviated_logical_commands_wrap_unless_shadowed_by_local_programs() {
+    for head in ["g ok =", "ge ok =", "as", "asser"] {
+        let source = format!("{head} left == 1 & right == 2");
+        let expected = format!("{head} left == 1 & ///\n    right == 2");
+        check(&source, &expected, &settings(23));
+        let name = head.split_whitespace().next().unwrap();
+        let local = format!("program define {name}\nend\n{source}");
+        check(&local, &local, &settings(23));
+    }
+}
+
+#[test]
 fn logical_assignments_keep_operators_and_unary_signs_with_their_operands() {
     let source = concat!(
         "generate byte eligible = !missing(mpg, weight, rep78) & mpg >= 20 & ",
@@ -714,6 +749,51 @@ fn skips_protected_ambiguous_and_unbreakable_commands() {
             check(source, source, &options);
         }
     }
+}
+
+#[test]
+fn plot_wrapping_respects_command_and_subcommand_spellings() {
+    for head in [
+        "sc",
+        "scatter",
+        "tw sc",
+        "tw sca",
+        "tw scat",
+        "tw scatt",
+        "tw scatte",
+        "tw scatter",
+        "two sc",
+        "twoway sc",
+        "gr tw sc",
+        "graph two sc",
+        "graph twow sc",
+        "graph twowa sc",
+        "graph twoway sc",
+    ] {
+        check(
+            &format!("{head}  x z,title(\"Price per mile\")"),
+            &format!("{head} x z, ///\n    title(\"Price per mile\")"),
+            &settings(29),
+        );
+    }
+    for head in [
+        "sca",
+        "scat",
+        "scatt",
+        "scatte",
+        "twow sc",
+        "twowa sc",
+        "gra tw sc",
+        "grap tw sc",
+    ] {
+        let source = format!("{head}  x z,title(\"Price per mile\")");
+        check(&source, &source, &settings(29));
+    }
+    check(
+        "gr twowa (sca x z if x==1,mcolor(red))",
+        "gr twowa (sca x z if x == 1, ///\n        mcolor(red))",
+        &settings(34),
+    );
 }
 
 #[test]

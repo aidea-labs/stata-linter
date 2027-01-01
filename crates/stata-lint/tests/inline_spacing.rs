@@ -120,6 +120,35 @@ fn the_gap_before_an_unclosed_display_string_is_editable() {
 }
 
 #[test]
+fn only_modern_loop_names_allow_structured_spacing() {
+    for name in [
+        "forv",
+        "forva",
+        "forval",
+        "forvalu",
+        "forvalue",
+        "forvalues",
+    ] {
+        check_edits(
+            &format!("{name}  i =  1/2 {{\n}}"),
+            &format!("{name} i = 1/2 {{\n}}"),
+        );
+    }
+    for name in ["fore", "forea", "foreac"] {
+        let source = format!("{name}  i of numlist  1 2 {{\n}}");
+        check_edits(&source, &source);
+    }
+    for source in [
+        "for num  1 2: display X",
+        "for any a,b  c: display X",
+        "foreach i in a,b  c {\n}",
+    ] {
+        check_edits(source, source);
+    }
+    check_edits("form  x  %9.0g", "form x %9.0g");
+}
+
+#[test]
 fn ambiguous_text_non_ascii_whitespace_and_incomplete_commands_are_ignored() {
     for source in [
         "`cmd'  y   x",
