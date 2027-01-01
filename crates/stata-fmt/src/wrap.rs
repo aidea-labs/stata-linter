@@ -492,7 +492,8 @@ pub(super) fn apply(
         if offset >= command.span.end {
             continue;
         }
-        let Some(head) = command.head(source, &tokens) else {
+        let Some(head) = command.head_with_programs(source, &tokens, |word| defined.contains(word))
+        else {
             continue;
         };
         let spelling = &source[head.name.start..head.name.end];

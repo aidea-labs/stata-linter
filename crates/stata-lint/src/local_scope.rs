@@ -186,6 +186,7 @@ pub(super) fn check(
     tokens: &[Token],
     commands: &[Command],
     programs: &ProgramBlocks,
+    raw_arguments: &[Option<crate::protected::RawArguments>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if !source.contains('`') {
@@ -216,6 +217,14 @@ pub(super) fn check(
             {
                 unresolved.push((offset, name, scope));
             }
+        }
+        // Macros still expand in a program call, but its literal arguments
+        // cannot declare locals in the caller's scope.
+        if raw_arguments[index]
+            .as_ref()
+            .is_some_and(|raw| raw.local_program)
+        {
+            continue;
         }
         definitions(source, tokens, command, |name| {
             defined.entry(name.to_owned()).or_default().insert(scope);

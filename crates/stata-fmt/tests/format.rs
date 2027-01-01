@@ -212,6 +212,34 @@ fn formats_short_commands_without_expanding_their_names() {
 }
 
 #[test]
+fn locally_defined_simul_preserves_the_literal_argument_string() {
+    let source = r#"clear all
+program define simul
+    assert `"`0'"' == "value,  reps(2): display  1+2"
+end
+simul value,  reps(2): display  1+2
+display "PASS"
+"#;
+    check(source, source);
+    check(
+        "prog def simul\nend\n#d ;\nqui simul value,  reps(2):\n  display  1+2   ; sum  x,detail;\n#d cr",
+        "prog def simul\nend\n#d ;\nqui simul value,  reps(2):\n  display  1+2   ; sum x, detail;\n#d cr",
+    );
+    check(
+        "program simul\nend\nsimulate,  reps(2): sum  x,detail\nsimul raw,  args: di  1+2",
+        "program simul\nend\nsimulate, reps(2): sum x, detail\nsimul raw,  args: di  1+2",
+    );
+    check(
+        "program define g\nend\nsimul,  reps(2) sa(file  name,replace): g  x=1+2",
+        "program define g\nend\nsimul, reps(2) sa(file  name,replace): g  x=1+2",
+    );
+    check(
+        "program rawargs, rclass\nend\nsimul check=r(ok),reps(2): rawargs a,  b: display  1+2",
+        "program rawargs, rclass\nend\nsimul check=r(ok), reps(2): rawargs a,  b: display  1+2",
+    );
+}
+
+#[test]
 fn simulate_saving_preserves_literal_filenames_and_formats_the_inner_command() {
     check(
         "simul avg=r(mean),reps(2) sa(file  name.dta,replace): sum   x,detail",

@@ -102,11 +102,11 @@ pub(super) fn check(
     source: &str,
     tokens: &[Token],
     commands: &[Command],
-    raw_arguments: &[bool],
+    raw_arguments: &[Option<crate::protected::RawArguments>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    for (command, &raw) in commands.iter().zip(raw_arguments) {
-        if raw {
+    for (command, raw) in commands.iter().zip(raw_arguments) {
+        if raw.is_some() {
             continue;
         }
         let code = &tokens[command.token_range.clone()];

@@ -172,7 +172,14 @@ fn check(source: &str, styles: Option<(&LintOptions, &mut Vec<Finding>)>) -> Vec
     let programs = program_blocks_from_commands(source, &tokens, &commands);
     if let Some((options, styles)) = styles {
         let raw_arguments = protected::raw_arguments(source, &tokens, &commands, &programs);
-        local_scope::check(source, &tokens, &commands, &programs, &mut diagnostics);
+        local_scope::check(
+            source,
+            &tokens,
+            &commands,
+            &programs,
+            &raw_arguments,
+            &mut diagnostics,
+        );
         missing_filter::check(source, &tokens, &commands, &raw_arguments, &mut diagnostics);
         random_seed::check(
             source,

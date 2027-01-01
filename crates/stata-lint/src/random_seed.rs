@@ -73,7 +73,7 @@ pub(super) fn check(
     commands: &[Command],
     braces: &BraceBlocks,
     programs: &ProgramBlocks,
-    raw_arguments: &[bool],
+    raw_arguments: &[Option<crate::protected::RawArguments>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut seeded_at = None;
@@ -85,7 +85,7 @@ pub(super) fn check(
             continue;
         }
         seeded_at = None;
-        if raw_arguments[index] {
+        if raw_arguments[index].is_some() {
             continue;
         }
 

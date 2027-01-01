@@ -487,6 +487,29 @@ fn filters_break_only_after_outer_logical_operators() {
 }
 
 #[test]
+fn wrapping_stops_at_a_program_even_when_its_name_looks_like_a_prefix() {
+    let tail = "sum price mpg displacement weight length turn trunk gear_ratio";
+    let mut options = settings(48);
+    for mode in [WrapMode::Compact, WrapMode::Structural] {
+        options.wrap = mode;
+        let builtin = format!("simul, reps(2): {tail}");
+        let wrapped = format_with_options(&builtin, &options).unwrap();
+        assert!(wrapped.contains("///"), "{wrapped}");
+        for call in [
+            builtin,
+            format!("qui simul, reps(2): {tail}"),
+            format!("simulate, reps(2): simul, reps(2): {tail}"),
+            format!("simul x: qui /// keep\n    {tail}"),
+            format!("#d ;\nsimul, reps(2): {tail};\n#d cr"),
+            "simul value: tw sc x z, title(\"First title\") legend(off) name(p, replace)".into(),
+        ] {
+            let source = format!("program define simul\nend\n{call}");
+            check(&source, &source, &options);
+        }
+    }
+}
+
+#[test]
 fn abbreviated_logical_commands_wrap_unless_shadowed_by_local_programs() {
     for head in ["g ok =", "ge ok =", "as", "asser"] {
         let source = format!("{head} left == 1 & right == 2");

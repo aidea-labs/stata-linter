@@ -34,6 +34,37 @@ fn names_need_no_dictionary_and_do_not_consume_arguments() {
 }
 
 #[test]
+fn program_lookup_stops_before_the_first_shadowed_prefix() {
+    for tail in ["value,  reps(2): display  1+2", "raw text", "x: `cmd'"] {
+        let source = format!("cap: simulate, reps(2): qui simul {tail}");
+        let tokens = lex(&source);
+        let command = &commands_from_tokens(&tokens)[0];
+        let head = command
+            .head_with_programs(&source, &tokens, |word| word == "simul")
+            .unwrap();
+        assert_eq!(text(&source, head.name), "simul");
+        let prefixes: Vec<_> = head
+            .prefixes
+            .iter()
+            .map(|p| text(&source, p.span))
+            .collect();
+        assert_eq!(prefixes, ["cap:", "simulate, reps(2):", "qui"]);
+
+        let outer = command
+            .head_with_programs(&source, &tokens, |word| {
+                matches!(word, "simulate" | "simul")
+            })
+            .unwrap();
+        assert_eq!(text(&source, outer.name), "simulate");
+        assert_eq!(outer.prefixes.len(), 1);
+        assert_eq!(
+            command.head_with_programs(&source, &tokens, |_| false),
+            command.head(&source, &tokens)
+        );
+    }
+}
+
+#[test]
 fn legacy_for_is_distinct_from_modern_loops_and_prefixes() {
     let source = "qui for num 1 2: display X";
     let actual = head(source).unwrap();

@@ -95,6 +95,17 @@ impl Command {
     /// Directives, block delimiters, incomplete prefixes and macro-generated
     /// names have no statically identifiable command name.
     pub fn head(&self, source: &str, tokens: &[Token]) -> Option<CommandHead> {
+        self.head_with_programs(source, tokens, |_| false)
+    }
+
+    /// Like [`Self::head`], but stop at a known program name before consuming
+    /// it as a prefix. The predicate receives literal, unexpanded spellings.
+    pub fn head_with_programs(
+        &self,
+        source: &str,
+        tokens: &[Token],
+        is_program: impl Fn(&str) -> bool,
+    ) -> Option<CommandHead> {
         let mut code = self.code(tokens)?.peekable();
         let mut prefixes = Vec::new();
         loop {
@@ -120,7 +131,11 @@ impl Command {
             {
                 return None;
             }
-            let Some(kind) = PrefixKind::from_word(source.get(name.start..name.end)?) else {
+            let word = source.get(name.start..name.end)?;
+            if is_program(word) {
+                return Some(CommandHead { name, prefixes });
+            }
+            let Some(kind) = PrefixKind::from_word(word) else {
                 return Some(CommandHead { name, prefixes });
             };
             let end = match kind {

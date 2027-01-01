@@ -165,11 +165,11 @@ pub(super) fn check(
     source: &str,
     tokens: &[Token],
     commands: &[Command],
-    raw_arguments: &[bool],
+    raw_arguments: &[Option<crate::protected::RawArguments>],
     findings: &mut Vec<Finding>,
 ) {
     let mut mode = Delimiter::Newline;
-    for (command, &raw) in commands.iter().zip(raw_arguments) {
+    for (command, raw) in commands.iter().zip(raw_arguments) {
         let code = &tokens[command.token_range.clone()];
         if let Delimit(delimiter) = code[0].kind {
             mode = delimiter;
@@ -180,7 +180,7 @@ pub(super) fn check(
         };
         if (mode == Delimiter::Semicolon && code.last().unwrap().kind != Semicolon)
             || code.iter().any(|t| t.kind.is_mata() || t.kind.is_python())
-            || raw
+            || raw.is_some()
         {
             continue;
         }

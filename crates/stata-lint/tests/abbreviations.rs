@@ -50,6 +50,38 @@ fn unrelated_names_and_local_programs_do_not_inherit_builtin_rules() {
 }
 
 #[test]
+fn local_programs_take_precedence_at_every_prefix_position() {
+    for (program, call) in [
+        ("simul", "simul value,  reps(2): display  1+2"),
+        ("simul", "cap: qui simul value,  reps(2): noi count if x>2"),
+        ("simul", "by id: simul x,  y: qui gen z=runiform()"),
+        ("simul", "simulate, reps(2): simul value,  opt: di  x+y"),
+        (
+            "simul",
+            "simul value,  opt: simulate,  reps(2): sum  x,detail",
+        ),
+        ("simul", "simul raw  text ///\n  x,y  "),
+        ("simul", "simul raw,  value: `cmd'  x  "),
+        ("simulate", "qui simulate raw,  text: display  1+2"),
+        ("qui", "cap qui  simul value,  reps(2): count if x>2"),
+        ("g", "simul, reps(2): qui g  x=runiform() if y>2"),
+    ] {
+        let source = format!("program define {program}\nend\n{call}");
+        let findings = lint_with_style(&source);
+        assert!(findings.is_empty(), "{source}: {findings:?}");
+    }
+}
+
+#[test]
+fn text_passed_to_a_local_program_cannot_define_a_macro() {
+    let source = "program define simul\nend\nsimul x: local i 1\ndi `i'\nlocal i later";
+    let findings = lint_with_style(source);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].diagnostic.code, "ST022");
+    assert_eq!(findings[0].diagnostic.offset, source.find("`i'").unwrap());
+}
+
+#[test]
 fn standalone_plot_spellings_do_not_leak_into_subcommands_or_scalars() {
     for name in [
         "sca", "scat", "scatt", "scatte", "twow", "twowa", "gra", "grap",
