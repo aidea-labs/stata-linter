@@ -123,6 +123,9 @@ fn skips_text_options_unresolved_names_and_opaque_regions() {
 
 #[test]
 fn simulate_own_seed_does_not_cause_an_incorrect_inner_command_warning() {
-    let source = "simulate mean=r(mean), reps(2) seed(42): summarize mpg if runiform() < .5";
-    assert!(warnings(source).is_empty());
+    for prefix in ["simul", "simulate"] {
+        let source =
+            format!("{prefix} mean=r(mean), reps(2) seed(42): summarize mpg if runiform() < .5");
+        assert!(warnings(&source).is_empty());
+    }
 }

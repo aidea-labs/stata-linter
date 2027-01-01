@@ -65,7 +65,8 @@ impl PrefixKind {
     pub(crate) fn from_word(word: &str) -> Option<Self> {
         match word {
             "by" => Some(Self::By),
-            "simulate" => Some(Self::Simulate),
+            // Stata accepts this exact alias but rejects simula and simulat.
+            "simul" | "simulate" => Some(Self::Simulate),
             _ if word.len() >= 3 && "bysort".starts_with(word) => Some(Self::Bysort),
             _ if word.len() >= 3 && "quietly".starts_with(word) => Some(Self::Quietly),
             _ if word.len() >= 3 && "capture".starts_with(word) => Some(Self::Capture),

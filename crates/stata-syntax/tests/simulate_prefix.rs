@@ -33,6 +33,8 @@ fn separates_simulate_specification_from_main_arguments_and_options() {
 #[test]
 fn top_level_separator_respects_named_statistics_macros_quotes_and_comments() {
     for header in [
+        "simul (stats: avg=(r(mean))), reps(`c(k)') saving(\"a:b\"):",
+        "simul `: word 1 of `stats'', reps(2) /* : */:",
         "simulate (stats: avg=(r(mean))), reps(2):",
         r#"simulate mean=r(mean), reps(2) saving("a:b"):"#,
         "simulate `: word 1 of `stats'', reps(2) /* : */:",
@@ -75,6 +77,9 @@ fn top_level_separator_respects_named_statistics_macros_quotes_and_comments() {
 #[test]
 fn incomplete_simulation_does_not_infer_an_inner_command() {
     for source in [
+        "simul",
+        "simul avg=r(mean), reps(2):",
+        "simul`suffix' avg=r(mean), reps(2): summarize x",
         "simulate mean=r(mean), reps(2)",
         "simulate mean=r(mean), reps(2):",
         "simulate:",
@@ -92,8 +97,8 @@ fn incomplete_simulation_does_not_infer_an_inner_command() {
 }
 
 #[test]
-fn semicolon_boundaries_and_unverified_abbreviations_are_preserved() {
-    let source = "#delimit ;\nsimulate mean=r(mean), reps(2); count; simulate, reps(2): sum mpg;\n#delimit cr\nsim x\nsimul x";
+fn semicolon_boundaries_are_preserved_for_both_simulation_spellings() {
+    let source = "#delimit ;\nsimulate mean=r(mean), reps(2); count; simulate, reps(2): sum mpg;\n#delimit cr\nsimul x\nsimul, reps(2): sum mpg";
     let tokens = lex(source);
     let heads: Vec<_> = commands_from_tokens(&tokens)
         .iter()
@@ -111,10 +116,47 @@ fn semicolon_boundaries_and_unverified_abbreviations_are_preserved() {
             Some(("count", 0)),
             Some(("sum", 1)),
             None,
-            Some(("sim", 0)),
-            Some(("simul", 0))
+            None,
+            Some(("sum", 1)),
         ]
     );
+}
+
+#[test]
+fn only_simul_and_simulate_are_simulation_prefixes() {
+    for name in [
+        "sim",
+        "simu",
+        "simul",
+        "simula",
+        "simulat",
+        "simulate",
+        "simulate2",
+    ] {
+        let source = format!("{name} avg=r(mean), reps(2): summarize x");
+        let tokens = lex(&source);
+        let command = &commands_from_tokens(&tokens)[0];
+        let head = command.head(&source, &tokens).unwrap();
+        if matches!(name, "simul" | "simulate") {
+            assert_eq!(text(&source, head.name), "summarize");
+            assert_eq!(head.prefixes.len(), 1);
+            let prefix = head.prefixes[0];
+            assert_eq!(prefix.kind, PrefixKind::Simulate);
+            assert_eq!(text(&source, prefix.name), name);
+            assert_eq!(
+                text(&source, prefix.span),
+                format!("{name} avg=r(mean), reps(2):")
+            );
+            assert_eq!(
+                text(&source, command.arguments(&source, &tokens).unwrap()),
+                "x"
+            );
+            assert_eq!(command.options(&source, &tokens), None);
+        } else {
+            assert_eq!(text(&source, head.name), name);
+            assert!(head.prefixes.is_empty());
+        }
+    }
 }
 
 #[test]
