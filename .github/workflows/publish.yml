@@ -17,6 +17,10 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --workspace --locked
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover -s .github/release
 
   release-please:
     name: Release Please
@@ -27,16 +31,30 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      actions: write
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      paths_released: ${{ steps.release.outputs.paths_released }}
+      release_sha: ${{ steps.release.outputs['crates/stata-syntax--sha'] || steps.release.outputs['crates/stata-lint--sha'] || steps.release.outputs['crates/stata-fmt--sha'] || steps.release.outputs['crates/stata-lint-cli--sha'] }}
+      cli_created: ${{ steps.release.outputs['crates/stata-lint-cli--release_created'] }}
+      cli_tag: ${{ steps.release.outputs['crates/stata-lint-cli--tag_name'] }}
+      cli_sha: ${{ steps.release.outputs['crates/stata-lint-cli--sha'] }}
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
-      - name: Build and publish the CLI draft release
-        if: ${{ !cancelled() && steps.release.outputs['crates/stata-lint-cli--release_created'] == 'true' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.release.outputs['crates/stata-lint-cli--tag_name'] }}
-          RELEASE_SHA: ${{ steps.release.outputs['crates/stata-lint-cli--sha'] }}
+
+  dispatch-dist:
+    name: Build and publish the CLI draft release
+    needs: release-please
+    if: needs.release-please.outputs.cli_created == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.cli_tag }}
+          RELEASE_SHA: ${{ needs.release-please.outputs.cli_sha }}
         run: |
           # Dispatch works with GITHUB_TOKEN, and the tag ref pins every build to the release commit.
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')
@@ -45,3 +63,53 @@ jobs:
             exit 1
           fi
           gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG" -f "tag=$RELEASE_TAG"
+
+  publish-cargo:
+    name: Publish released crates
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the released commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.release-please.outputs.release_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Verify tagged crate versions and select unpublished packages
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.release-please.outputs.release_sha }}
+          RELEASE_PATHS: ${{ needs.release-please.outputs.paths_released }}
+        run: python3 .github/release/plan_cargo.py
+
+      - name: Set up Rust
+        if: steps.plan.outputs.packages != '[]'
+        run: rustup update stable
+
+      - name: Request a short-lived crates.io token
+        if: steps.plan.outputs.packages != '[]'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Publish selected crates in dependency order
+        if: steps.plan.outputs.packages != '[]'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+        run: |
+          mapfile -t packages < <(jq -r '.[]' <<< "$PACKAGES")
+          args=()
+          for package in "${packages[@]}"; do
+            args+=(--package "$package")
+          done
+          # Cargo handles dependency order and waits for dependencies to appear in the index.
+          cargo +stable publish --locked "${args[@]}"
